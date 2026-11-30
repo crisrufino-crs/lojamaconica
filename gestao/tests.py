@@ -709,7 +709,7 @@ class AdministradorQueNuncaEntrou(TestCase):
         call_command("garantir_admin", stdout=StringIO())
         admin.refresh_from_db()
         self.assertTrue(admin.check_password("troquei-a-minha-senha-9"))  # já entrou: a instalação não mexe mais
-        self.assertContains(self.client.get(reverse("entrar")), "Versão 20/10/2026-B")
+        self.assertContains(self.client.get(reverse("entrar")), "Versão 29/11/2026-A")
 
 
 def importacao_colunas():
@@ -1297,6 +1297,9 @@ class LojaInicialDoServidor(TestCase):
         self.assertTrue(PlanoConta.objects.filter(loja=loja, codigo="1.6").exists())
         call_command("loja_inicial", stdout=StringIO())  # segunda vez não duplica
         self.assertEqual(Loja.objects.count(), 1)
+        from django.conf import settings as cfg
+        if not (cfg.BASE_DIR / "carga" / "cadastro-irmaos.xlsx").exists():
+            return  # a planilha real saiu do repositório (dados pessoais); o resto do teste já passou
         call_command("carga_inicial", stdout=StringIO(), stderr=StringIO())
         self.assertEqual(Irmao.objects.filter(loja=loja).count(), 47)
 
@@ -1430,3 +1433,31 @@ class AnaliseFinanceira(Base):
                                   valor=D("999"), vencimento=self.hoje, status="pago", data_pagamento=self.hoje, valor_pago=D("999"))
         self.entrar(self.master)
         self.assertNotContains(self.client.get(reverse("analise_financeira")), "999,00")
+
+
+class RemetenteDosInformativos(Base):
+    """O Resend recusava o envio: o endereço do remetente saía com o nome "Gestão da Loja" dentro dele."""
+
+    @override_settings(DEFAULT_FROM_EMAIL="Gestão da Loja <nao-responda@ordofraternus.com.br>", RESEND_API_KEY="re_teste")
+    def test_endereco_do_remetente_so_ascii(self):
+        from email.utils import parseaddr
+        from .email_http import ResendBackend
+        enviados = []
+
+        class Resposta:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def falso_urlopen(pedido, timeout=0):
+            enviados.append(json.loads(pedido.data))
+            return Resposta()
+
+        with mock.patch("gestao.servicos.get_connection", lambda: ResendBackend()), \
+             mock.patch("gestao.email_http.urllib.request.urlopen", falso_urlopen):
+            total = servicos.enviar_emails(self.loja, "Informativo", "Olá {nome}", [("Irmão Teste", "irmao@exemplo.com.br")], "teste")
+        self.assertEqual(total, 1)
+        nome, endereco = parseaddr(enviados[0]["from"])
+        self.assertEqual(endereco, "nao-responda@ordofraternus.com.br")
+        self.assertTrue(endereco.isascii())
+        self.assertEqual(nome, str(self.loja))

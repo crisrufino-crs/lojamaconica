@@ -4,6 +4,7 @@ import uuid
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
+from email.utils import parseaddr
 
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
@@ -81,8 +82,9 @@ def enviar_emails(loja, assunto, corpo, pessoas, publico, usuario=None, automati
     Devolve quantos e-mails saíram.
     """
     vistos, mensagens = set(), []
-    remetente = settings.DEFAULT_FROM_EMAIL
-    nome_remetente = str(loja).replace('"', "")
+    # DEFAULT_FROM_EMAIL pode vir como "Gestão da Loja <nao-responda@...>": usa só o endereço, com o nome da Loja.
+    remetente = parseaddr(settings.DEFAULT_FROM_EMAIL)[1] or settings.DEFAULT_FROM_EMAIL
+    nome_remetente = str(loja).replace('"', "").replace("\\", "")
     for nome, email in pessoas:
         email = (email or "").strip().lower()
         if not email or email in vistos:

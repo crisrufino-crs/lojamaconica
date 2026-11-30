@@ -27,6 +27,15 @@ def _html(mensagem):
     return None
 
 
+def _endereco(texto):
+    """Devolve 'Nome <email>' bem formado. O endereço precisa ser só ASCII; o nome pode ter acentos."""
+    nome, email = parseaddr(texto or "")
+    if not email or "@" not in email or not email.isascii():
+        nome, email = parseaddr(settings.DEFAULT_FROM_EMAIL)
+    nome = (nome or "").replace('"', "").replace("\\", "").strip()
+    return f'"{nome}" <{email}>' if nome else email
+
+
 class _BaseHTTP(BaseEmailBackend):
     url = ""
 
@@ -69,7 +78,7 @@ class ResendBackend(_BaseHTTP):
         return {"Authorization": f"Bearer {settings.RESEND_API_KEY}"}
 
     def _corpo(self, m):
-        corpo = {"from": m.from_email, "to": m.to, "subject": m.subject, "text": m.body}
+        corpo = {"from": _endereco(m.from_email), "to": m.to, "subject": m.subject, "text": m.body}
         if m.cc:
             corpo["cc"] = m.cc
         if m.bcc:
@@ -94,7 +103,7 @@ class BrevoBackend(_BaseHTTP):
         return {"email": email, **({"name": nome} if nome else {})}
 
     def _corpo(self, m):
-        corpo = {"sender": self._pessoa(m.from_email), "to": [self._pessoa(e) for e in m.to],
+        corpo = {"sender": self._pessoa(_endereco(m.from_email)), "to": [self._pessoa(e) for e in m.to],
                  "subject": m.subject, "textContent": m.body}
         if m.cc:
             corpo["cc"] = [self._pessoa(e) for e in m.cc]

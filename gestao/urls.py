@@ -48,6 +48,7 @@ urlpatterns = [
     path("secretaria/irmaos/excluir-selecionados/", views.irmaos_excluir_varios, name="irmaos_excluir_varios"),
     path("secretaria/importar/", views.importar_irmaos, name="importar_irmaos"),
     path("secretaria/importar/modelo/", views.importar_modelo, name="importar_modelo"),
+    path("secretaria/conferir-gob/", views.conferir_gob, name="conferir_gob"),
     path("chancelaria/sessoes/<int:pk>/presenca/", views.sessao_presenca, name="sessao_presenca"),
     path("chancelaria/presenca/<int:pk>/marcar/", views.presenca_marcar, name="presenca_marcar"),
     path("tesouraria/lancamentos/<int:pk>/quitar/", views.lancamento_quitar, name="lancamento_quitar"),

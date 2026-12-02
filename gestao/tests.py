@@ -709,7 +709,7 @@ class AdministradorQueNuncaEntrou(TestCase):
         call_command("garantir_admin", stdout=StringIO())
         admin.refresh_from_db()
         self.assertTrue(admin.check_password("troquei-a-minha-senha-9"))  # já entrou: a instalação não mexe mais
-        self.assertContains(self.client.get(reverse("entrar")), "Versão 29/11/2026-A")
+        self.assertContains(self.client.get(reverse("entrar")), "Versão 02/12/2026-A")
 
 
 def importacao_colunas():
@@ -1461,3 +1461,84 @@ class RemetenteDosInformativos(Base):
         self.assertEqual(endereco, "nao-responda@ordofraternus.com.br")
         self.assertTrue(endereco.isascii())
         self.assertEqual(nome, str(self.loja))
+
+
+class ConferenciaGOB(Base):
+    """Quadro de Obreiros do GOB-SP: cotizantes, filiados (com a Loja nº), grau, cargo e datas."""
+    TEXTO = """A∴R∴L∴S∴ Loja Exemplo nº 1
+    3 MEMBROS ATIVOS 0 APRENDIZES 0 COMPANHEIROS 1 MESTRES 2 M. INSTALADOS 2 COTIZANTES 1 FILIADOS 0 ISENTOS 0 ART. 27
+    Quadro de Obreiros
+    3obreiros · dados do Conecta · emitido em 02/12/2026
+    CIM NOME GRAU CARGO VÍNCULO INICIAÇÃO ELEVAÇÃO EXALTAÇÃO
+    111111 Antonio Exemplo MI VM.´. Cotizante 01/12/2007 05/12/2008 19/06/2009
+    222222
+    Bento
+    Exemplo Silva
+    MM 1ºVig Filiado · nº 464 04/08/2010 05/10/2011 14/12/2012
+    02/12/2026, 13:05 Minha Loja · Gestão de Lojas
+    https://gestao-lojas.gobsp.com.br/lojas/1/minha-loja 1/5
+    333333 Fulano Novo
+    de Tal MI - Cotizante 12/12/1987 14/06/1988 16/02/1989
+    """
+
+    def setUp(self):
+        Irmao.objects.filter(pk=self.irmaos[0].pk).update(nome="Antônio Exemplo")
+        Irmao.objects.filter(pk=self.irmaos[1].pk).update(nome="Bento Exemplo Silva")
+
+    def test_le_quadro_e_resumo(self):
+        from . import gob
+        dados = gob.interpretar(self.TEXTO)
+        self.assertEqual([o["cim"] for o in dados["obreiros"]], ["111111", "222222", "333333"])
+        o = dados["obreiros"][1]
+        self.assertEqual((o["vinculo"], o["loja"], o["grau"], o["cargo"]), ("filiado", "464", "MM", "1º Vigilante"))
+        self.assertEqual(dados["obreiros"][0]["cargo"], "Venerável Mestre")
+        self.assertEqual(dados["obreiros"][2]["nome"], "Fulano Novo de Tal")
+        self.assertEqual(dados["resumo"]["cotizante"], 2)
+        self.assertEqual(dados["resumo"]["filiado"], 1)
+        self.assertEqual(dados["emitido"], "02/12/2026")
+
+    def test_confere_e_atualiza_cadastro(self):
+        from . import gob
+        Irmao.objects.filter(pk=self.irmaos[0].pk).update(cim="111.111")
+        conferencia = gob.conferir(self.loja, gob.interpretar(self.TEXTO))
+        linhas = {l["cim"]: l for l in conferencia["linhas"]}
+        self.assertEqual(linhas["111111"]["como"], "CIM")
+        self.assertEqual(linhas["222222"]["pk"], self.irmaos[1].pk)  # achado pelo nome
+        self.assertIsNone(linhas["333333"]["pk"])
+        self.assertEqual({a["pk"] for a in conferencia["ausentes"]}, {self.irmaos[2].pk, self.irmaos[3].pk})
+        resultado = gob.gravar(self.loja, conferencia, incluir_novos=True)
+        self.assertEqual(resultado["incluidos"], 1)
+        i0, i1 = Irmao.objects.get(pk=self.irmaos[0].pk), Irmao.objects.get(pk=self.irmaos[1].pk)
+        self.assertEqual((i0.vinculo, i0.grau.nome, i0.cargo, i0.cotizante), ("cotizante", "Mestre Instalado", "Venerável Mestre", True))
+        self.assertEqual((i1.vinculo, i1.loja_vinculo, i1.cim, i1.cotizante), ("filiado", "464", "222222", False))
+        self.assertEqual(i1.vinculo_texto, "Filiado · Loja nº 464")
+        self.assertEqual(i1.data_iniciacao, date(2010, 8, 4))
+        self.assertTrue(i1.graus.filter(grau__nome="Mestre", data=date(2012, 12, 14)).exists())
+        # registrar outro grau depois não rebaixa o Mestre Instalado que veio do GOB-SP
+        servicos.atualizar_grau(i0)
+        i0.refresh_from_db()
+        self.assertEqual(i0.grau.nome, "Mestre Instalado")
+        # conferir de novo: tudo igual
+        de_novo = gob.conferir(self.loja, gob.interpretar(self.TEXTO))
+        self.assertEqual(de_novo["com_mudanca"], 0)
+        self.assertEqual(de_novo["novos"], 0)
+
+    def test_tela_envia_pdf_e_grava(self):
+        self.entrar(self.secretario)
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        url = reverse("conferir_gob")
+        self.assertRedirects(self.client.get(url), reverse("importar_irmaos"))  # sem aba própria
+        arquivo = SimpleUploadedFile("Minha Loja.txt", self.TEXTO.encode(), content_type="text/plain")
+        resposta = self.client.post(reverse("importar_irmaos"), {"arquivo": arquivo}, follow=True)
+        self.assertContains(resposta, "Diferenças encontradas")
+        self.assertContains(resposta, "Filiado · Loja nº 464")
+        resposta = self.client.post(url, {"acao": "gravar", "incluir_novos": "1"}, follow=True)
+        self.assertContains(resposta, "Cadastro atualizado")
+        self.assertTrue(Irmao.objects.filter(loja=self.loja, nome="Fulano Novo de Tal", vinculo="cotizante").exists())
+        lista = self.client.get(reverse("irmaos_lista") + "?vinculo=filiado")
+        self.assertContains(lista, "Bento Exemplo Silva")
+        self.assertNotContains(lista, "Irmão 2<")
+
+    def test_so_secretaria(self):
+        self.entrar(self.tesoureiro)
+        self.assertIn(self.client.get(reverse("conferir_gob")).status_code, (302, 403))

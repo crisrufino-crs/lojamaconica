@@ -13,7 +13,7 @@
 .escolher.com-arquivo{border-color:var(--primaria);background:#fff}.escolher.com-arquivo .nome-arquivo{color:var(--texto);font-weight:600}
 @media (max-width:768px){.etapas{grid-template-columns:1fr}}
 </style>
-<div class="cabecalho"><div><h1>Importar Irmãos do Excel</h1><p class="suave">Escolha o arquivo, verifique o que o sistema encontrou e salve. Nada é alterado antes de você clicar em “Salvar no cadastro”.</p></div>
+<div class="cabecalho"><div><h1>Importar Irmãos (Excel ou GOB-SP)</h1><p class="suave">Escolha o arquivo, verifique o que o sistema encontrou e salve. Nada é alterado antes de você clicar em “Salvar no cadastro”.</p></div>
   <div class="acoes"><a class="botao claro" href="{% url 'importar_modelo' %}">Baixar planilha modelo</a></div></div>
 <div class="etapas" aria-label="Etapas da importação">
   <div class="etapa {% if etapa == 1 %}atual{% else %}feita{% endif %}"><b>{% if etapa > 1 %}✓{% else %}1{% endif %}</b> Escolher e importar o arquivo</div>
@@ -26,12 +26,15 @@
   <h2>1. Escolha a planilha e importe</h2>
   <label class="escolher" for="arquivo" id="caixa-arquivo">
     <span class="botao claro">Escolher arquivo</span>
-    <span class="nome-arquivo" id="nome-arquivo">Nenhum arquivo escolhido (.xlsx do Excel)</span>
-    <input type="file" name="arquivo" id="arquivo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+    <span class="nome-arquivo" id="nome-arquivo">Nenhum arquivo escolhido (.xlsx do Excel ou PDF do GOB-SP)</span>
+    <input type="file" name="arquivo" id="arquivo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.pdf,application/pdf" required>
   </label>
   <div class="rodape-form"><button class="botao" id="botao-importar" disabled>Importar e verificar o arquivo</button></div>
   <p class="ajuda" style="margin-top:12px">Nesta etapa o sistema só lê a planilha. Nada é gravado ainda.</p>
 </form>
+<section class="card"><h2>Quadro de Obreiros do GOB-SP</h2>
+  <p>Para atualizar o quadro conforme o GOB-SP, envie aqui o <b>PDF da página “Minha Loja”</b> do sistema Gestão de Lojas (Imprimir › Salvar como PDF). O sistema atualiza <b>Cotizante / Filiado (com a Loja nº)</b>, grau, cargo, CIM e as datas de iniciação, elevação e exaltação, mostrando antes as diferenças.</p>
+</section>
 <section class="card"><h2>Como a planilha deve ser</h2>
   <p>Uma linha por Irmão, com os títulos na primeira linha. Só a coluna <b>Nome</b> é obrigatória. O sistema reconhece os títulos mesmo com pequenas diferenças (“Nascimento”, “Data de nascimento”, “Dt. Nascimento”).</p>
   <p><b>Colunas aceitas:</b> Nome completo, CIM, Situação, Grau, Cargo, Data de nascimento, CPF, RG, E-mail, Celular, Telefone, Endereço, Bairro, Cidade, UF, CEP, Naturalidade, Profissão, Estado civil, Nome do pai, Nome da mãe, Data de iniciação, Data de elevação, Data de exaltação, Data de instalação, Data de filiação à Loja, Cônjuge, Nascimento do cônjuge, Observações e os campos personalizados da Loja.</p>

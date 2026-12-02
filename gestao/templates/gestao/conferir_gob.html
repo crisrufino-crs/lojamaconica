@@ -1,0 +1,68 @@
+{% extends "gestao/base.html" %}{% load gestao_tags %}
+{% block titulo %}Atualizar o quadro pelo GOB-SP{% endblock %}
+{% block conteudo %}
+<style>
+.etapas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.etapa{background:var(--card);border:1px solid var(--borda);border-radius:12px;padding:12px 16px;display:flex;gap:12px;align-items:center;color:var(--suave)}
+.etapa b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--cabecalho-tabela);color:var(--suave);flex:none}
+.etapa.atual{border-color:var(--primaria);color:var(--texto);font-weight:600}.etapa.atual b{background:var(--primaria);color:var(--sobre-primaria)}
+.etapa.feita b{background:var(--sucesso);color:#fff}
+.escolher{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:2px dashed var(--borda);border-radius:12px;padding:24px;background:var(--fundo)}
+.escolher input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.escolher .nome-arquivo{color:var(--suave)}
+.escolher.com-arquivo{border-color:var(--primaria)}.escolher.com-arquivo .nome-arquivo{color:var(--texto);font-weight:600}
+.mud{font-size:13px;line-height:1.5}.mud s{color:var(--suave)}
+.bate{color:var(--sucesso);font-weight:600}
+details.colar summary{cursor:pointer;color:var(--primaria);font-weight:600;margin-top:12px}
+details.colar textarea{width:100%;min-height:140px;margin-top:8px;font:13px/1.4 monospace}
+@media (max-width:768px){.etapas{grid-template-columns:1fr}}
+</style>
+<div class="cabecalho"><div><h1>Atualizar o quadro pelo GOB-SP</h1>
+  <p class="suave">Atualiza Cotizantes, Filiados (e a Loja nº de cada um), grau, cargo, CIM e datas de iniciação, elevação e exaltação conforme o Quadro de Obreiros do GOB-SP. Nada é alterado antes de você clicar em “Atualizar o cadastro”.</p></div>
+  <div class="acoes"><a class="botao claro" href="{% url 'irmaos_lista' %}">Lista de Irmãos</a></div></div>
+<div class="etapas" aria-label="Etapas">
+  <div class="etapa feita"><b>✓</b> Enviar o PDF do GOB-SP</div>
+  <div class="etapa {% if etapa == 2 %}atual{% else %}feita{% endif %}"><b>{% if etapa > 2 %}✓{% else %}2{% endif %}</b> Ver as diferenças</div>
+  <div class="etapa {% if etapa == 3 %}feita atual{% endif %}"><b>{% if etapa == 3 %}✓{% else %}3{% endif %}</b> Atualizar o quadro</div>
+</div>
+
+{% if etapa == 2 %}
+<div class="mensagem error" style="font-size:16px"><b>O cadastro ainda NÃO foi atualizado.</b> Confira as diferenças e clique em <b>“Atualizar o cadastro”</b>.</div>
+<div class="grade">
+  <div class="card cartao-numero"><div class="rotulo">Obreiros no GOB-SP</div><div class="valor">{{ conferencia.total }}</div><div class="nota">{{ conferencia.contagem.cotizante }} cotizantes · {{ conferencia.contagem.filiado }} filiados{% if conferencia.contagem.isento %} · {{ conferencia.contagem.isento }} isentos{% endif %}{% if conferencia.contagem.art27 %} · {{ conferencia.contagem.art27 }} art. 27{% endif %}</div></div>
+  <div class="card cartao-numero"><div class="rotulo">Com diferença</div><div class="valor">{{ conferencia.com_mudanca }}</div><div class="nota">serão atualizados</div></div>
+  <div class="card cartao-numero"><div class="rotulo">Não estão no sistema</div><div class="valor">{{ conferencia.novos }}</div><div class="nota">podem ser incluídos</div></div>
+  <div class="card cartao-numero"><div class="rotulo">Só no sistema</div><div class="valor">{{ conferencia.ausentes|length }}</div><div class="nota">não aparecem no GOB-SP</div></div>
+</div>
+{% if conferencia.resumo.ativos and conferencia.resumo.ativos != conferencia.total %}<div class="nota-aviso">O GOB-SP informa {{ conferencia.resumo.ativos }} membros ativos, mas só {{ conferencia.total }} foram lidos do arquivo. Verifique se o PDF tem todas as páginas do Quadro de Obreiros.</div>{% endif %}
+<section class="card"><h2>2. Diferenças encontradas — {{ arquivo_nome }}{% if conferencia.emitido %} (emitido pelo GOB-SP em {{ conferencia.emitido }}){% endif %}</h2>
+  <form method="post" id="form-salvar">{% csrf_token %}
+    {% if conferencia.novos %}<label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" name="incluir_novos" value="1" checked> Incluir no cadastro os {{ conferencia.novos }} Irmão(s) do GOB-SP que não estão no sistema</label>{% endif %}
+    <div class="rodape-form"><button class="botao" name="acao" value="gravar" id="botao-salvar">Atualizar o cadastro</button>
+      <button class="botao claro" name="acao" value="cancelar">Cancelar</button></div>
+  </form>
+</section>
+<div class="card justo"><div class="rolagem"><table><thead><tr><th>CIM</th><th>Obreiro no GOB-SP</th><th>Grau</th><th>Cargo</th><th>Vínculo</th><th>No sistema</th><th>O que muda</th></tr></thead><tbody>
+{% for l in conferencia.linhas %}<tr{% if not l.pk %} class="atrasado"{% endif %}>
+  <td>{{ l.cim }}</td><td><b>{{ l.nome }}</b></td><td>{{ l.grau_texto }}</td><td>{{ l.cargo|default:"—" }}</td>
+  <td>{{ l.vinculo_texto }}{% if l.loja_nome %}<br><span class="suave">{{ l.loja_nome }}</span>{% endif %}</td>
+  <td>{% if l.pk %}<a href="{% url 'irmao_ficha' l.pk %}">{{ l.nome_cadastro }}</a><br><span class="suave">achado pelo {{ l.como }}{% if l.fora_do_quadro %} · situação: {{ l.situacao }}{% endif %}</span>{% else %}{% selo "não está no sistema" "ruim" %}{% endif %}</td>
+  <td class="mud">{% if not l.pk %}será incluído{% elif l.mudancas %}{% for m in l.mudancas %}<div><b>{{ m.campo }}:</b> {% if m.de %}<s>{{ m.de }}</s> → {% endif %}{{ m.para }}</div>{% endfor %}{% else %}<span class="bate">✓ igual ao GOB-SP</span>{% endif %}
+    {% if l.fora_do_quadro %}<div class="nota-aviso" style="margin-top:4px">No sistema está como “{{ l.situacao }}”, mas o GOB-SP lista como ativo. Ajuste a situação na ficha, se for o caso.</div>{% endif %}</td>
+</tr>{% endfor %}
+</tbody></table></div></div>
+{% if conferencia.ausentes %}<h2 style="margin-top:32px">No sistema, mas não aparecem no Quadro do GOB-SP</h2>
+<p class="ajuda">Estes Irmãos não serão alterados. Verifique se saíram da Loja (quite placet, falecimento…) e, se for o caso, mude a situação na ficha.</p>
+<div class="card justo"><div class="rolagem"><table><thead><tr><th>Nome</th><th>CIM</th><th>Situação</th><th>Vínculo</th></tr></thead><tbody>
+  {% for a in conferencia.ausentes %}<tr><td><a href="{% url 'irmao_ficha' a.pk %}">{{ a.nome }}</a></td><td>{{ a.cim|default:"—" }}</td><td>{{ a.situacao }}</td><td>{{ a.vinculo }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+<script>document.getElementById('form-salvar').addEventListener('submit',function(e){var b=document.getElementById('botao-salvar');if(e.submitter===b){setTimeout(function(){b.disabled=true;b.textContent='Atualizando…';},0);}});</script>
+
+{% else %}
+<section class="card" style="border-top:4px solid var(--sucesso)">
+  <h2>3. Cadastro atualizado</h2>
+  <p style="font-size:16px"><b>{{ salva.atualizados }}</b> Irmão(s) atualizado(s), <b>{{ salva.incluidos }}</b> incluído(s) e <b>{{ salva.sem_mudanca }}</b> já estava(m) igual(is) ao GOB-SP.</p>
+  <div class="rodape-form"><a class="botao" href="{% url 'irmaos_lista' %}?vinculo=filiado">Ver os Filiados</a><a class="botao claro" href="{% url 'irmaos_lista' %}">Ver todos os Irmãos</a></div>
+</section>
+{% endif %}
+{% endblock %}

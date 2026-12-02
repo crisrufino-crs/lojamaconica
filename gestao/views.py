@@ -22,6 +22,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import boleto as boletos_servico
+from . import gob
 from . import importacao
 from . import importacao_financeira
 from . import servicos
@@ -241,6 +242,15 @@ def importar_irmaos(request):
             messages.success(request, f"Importação concluída: {criados} Irmão(s) incluído(s) e {atualizados} atualizado(s).")
             return redirect("importar_irmaos")
         arquivo = request.FILES.get("arquivo")
+        if arquivo and arquivo.name.lower().endswith((".pdf", ".txt")):
+            # Quadro de Obreiros do GOB-SP (página "Minha Loja" salva em PDF): confere e atualiza o quadro de Irmãos
+            try:
+                conferencia = gob.conferir(loja, gob.interpretar(gob.ler_arquivo(arquivo)))
+            except gob.ErroGOB as erro:
+                messages.error(request, str(erro))
+                return redirect("importar_irmaos")
+            request.session["conferencia_gob"] = {"loja": loja.pk, "arquivo": arquivo.name[:120], "conferencia": conferencia}
+            return redirect("conferir_gob")
         if not arquivo:
             messages.error(request, "Escolha a planilha antes de enviar.")
         elif not arquivo.name.lower().endswith(".xlsx"):
@@ -266,6 +276,38 @@ def importar_irmaos(request):
         "modulo": "secretaria", "analise": analise, "arquivo_nome": guardada and guardada.get("arquivo"),
         "amostra": analise and [{**r, "nascimento": "/".join(reversed(r["dados"]["data_nascimento"].split("-")))
                                  if r["dados"].get("data_nascimento") else ""} for r in analise["registros"][:15]]})
+
+
+@exige("secretaria")
+def conferir_gob(request):
+    """Quadro de Obreiros do GOB-SP enviado em Importar planilha: mostra as diferenças e só então atualiza o quadro."""
+    loja = request.loja
+    guardada = request.session.get("conferencia_gob")
+    if guardada and guardada.get("loja") != loja.pk:
+        guardada = None
+    if request.method == "POST":
+        acao = request.POST.get("acao")
+        if acao == "cancelar":
+            request.session.pop("conferencia_gob", None)
+            return redirect("conferir_gob")
+        if acao == "gravar":
+            if not guardada:
+                messages.error(request, "A conferência expirou. Envie o arquivo do GOB-SP de novo.")
+                return redirect("conferir_gob")
+            resultado = gob.gravar(loja, guardada["conferencia"], incluir_novos=bool(request.POST.get("incluir_novos")))
+            request.session.pop("conferencia_gob", None)
+            request.session["conferencia_gob_salva"] = {"loja": loja.pk, **resultado}
+            messages.success(request, "Cadastro atualizado conforme o Quadro de Obreiros do GOB-SP.")
+            return redirect("conferir_gob")
+        return redirect("importar_irmaos")
+    salva = request.session.pop("conferencia_gob_salva", None) if not guardada else None
+    if salva and salva.get("loja") != loja.pk:
+        salva = None
+    if not guardada and not salva:
+        return redirect("importar_irmaos")  # o PDF do GOB-SP é enviado na tela de importação
+    return render(request, "gestao/conferir_gob.html", {
+        "modulo": "secretaria", "conferencia": guardada and guardada["conferencia"],
+        "arquivo_nome": guardada and guardada.get("arquivo"), "salva": salva, "etapa": 3 if salva else 2})
 
 
 @exige("secretaria")

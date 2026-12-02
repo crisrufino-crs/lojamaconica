@@ -90,12 +90,16 @@ def _idade(nascimento, em):
 
 
 # ================================================================ Secretaria
-@relatorio("quadro", "Quadro de Irmãos", "secretaria", ("situacao", "grau"), "Lista completa com grau, cargo e datas.")
+@relatorio("quadro", "Quadro de Irmãos", "secretaria", ("situacao", "grau"), "Lista completa com grau, cargo, vínculo (cotizante/filiado) e datas.")
 def quadro(loja, f):
-    linhas = [Linha([i.nome, i.cim, i.grau, i.cargo, i.get_situacao_display(), i.data_nascimento, i.data_iniciacao])
-              for i in _irmaos(loja, f)]
-    return {"colunas": ["Nome", "CIM", "Grau", "Cargo", "Situação", "Nascimento", "Iniciação"], "linhas": linhas,
-            "resumo": f"{len(linhas)} Irmão(s)"}
+    irmaos = list(_irmaos(loja, f))
+    linhas = [Linha([i.nome, i.cim, i.grau, i.cargo, i.vinculo_texto, i.get_situacao_display(), i.data_nascimento,
+                     i.data_iniciacao]) for i in irmaos]
+    por_vinculo = {v: sum(1 for i in irmaos if i.vinculo == v) for v, _ in Irmao.VINCULOS}
+    resumo = f"{len(linhas)} Irmão(s) · " + " · ".join(
+        f"{n} {dict(Irmao.VINCULOS)[v].lower()}{'s' if n != 1 and v != 'art27' else ''}" for v, n in por_vinculo.items() if n)
+    return {"colunas": ["Nome", "CIM", "Grau", "Cargo", "Vínculo GOB-SP", "Situação", "Nascimento", "Iniciação"],
+            "linhas": linhas, "resumo": resumo}
 
 
 @relatorio("contatos", "Lista de contatos", "secretaria", ("situacao", "grau"), "Telefones, e-mails e endereços.")

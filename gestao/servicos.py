@@ -68,11 +68,32 @@ def faz_aniversario(nascimento, dia):
 
 # --- Secretaria ---------------------------------------------------------------
 def atualizar_grau(irmao):
-    """O grau atual do Irmão é sempre o mais alto registrado no histórico dele."""
+    """O grau atual do Irmão é o mais alto registrado no histórico dele.
+
+    Se o GOB-SP informa um grau mais alto (ex.: Mestre Instalado sem data registrada aqui), vale o do GOB-SP.
+    """
     ultimo = irmao.graus.select_related("grau").order_by("-grau__ordem", "-data").first()
-    if ultimo and irmao.grau_id != ultimo.grau_id:
-        irmao.grau = ultimo.grau
+    novo = ultimo.grau if ultimo else None
+    if irmao.grau_gob:
+        do_gob = grau_da_sigla(irmao.loja, irmao.grau_gob)
+        if do_gob and (novo is None or do_gob.ordem > novo.ordem):
+            novo = do_gob
+    if novo and irmao.grau_id != novo.pk:
+        irmao.grau = novo
         irmao.save(update_fields=["grau"])
+
+
+ORDEM_SIGLA_GOB = {"AM": 1, "CM": 2, "MM": 3, "MI": 4}
+
+
+def grau_da_sigla(loja, sigla):
+    """'MI' -> o grau Mestre Instalado desta Loja (pelo nome padrão ou, se renomeado, pela ordem)."""
+    ordem = ORDEM_SIGLA_GOB.get(sigla)
+    if not ordem:
+        return None
+    nome = GRAUS_PADRAO[ordem - 1]
+    return (Grau.objects.filter(loja=loja, nome__iexact=nome).first()
+            or Grau.objects.filter(loja=loja, ordem=ordem).order_by("pk").first())
 
 
 def enviar_emails(loja, assunto, corpo, pessoas, publico, usuario=None, automatico=False):

@@ -191,7 +191,7 @@ def conferir(loja, dados):
                         if para and chave(de) != chave(para)]
         linhas.append({**o, "pk": irmao.pk if irmao else None, "nome_cadastro": irmao.nome if irmao else "",
                        "como": como, "mudancas": mudancas, "grau_texto": GRAU_TEXTO[o["grau"]],
-                       "vinculo_texto": VINCULO_TEXTO[o["vinculo"]] + (f" · Loja nº {o['loja']}" if o["loja"] else ""),
+                       "vinculo_texto": VINCULO_TEXTO[o["vinculo"]] + (f" · nº {o['loja']}" if o["loja"] else ""),
                        "loja_nome": coirmas.get(o["loja"], ""),
                        "situacao": irmao.get_situacao_display() if irmao else "",
                        "fora_do_quadro": bool(irmao and not irmao.no_quadro)})

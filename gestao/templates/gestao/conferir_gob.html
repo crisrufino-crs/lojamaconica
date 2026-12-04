@@ -62,7 +62,7 @@ details.colar textarea{width:100%;min-height:140px;margin-top:8px;font:13px/1.4 
 <section class="card" style="border-top:4px solid var(--sucesso)">
   <h2>3. Cadastro atualizado</h2>
   <p style="font-size:16px"><b>{{ salva.atualizados }}</b> Irmão(s) atualizado(s), <b>{{ salva.incluidos }}</b> incluído(s) e <b>{{ salva.sem_mudanca }}</b> já estava(m) igual(is) ao GOB-SP.</p>
-  <div class="rodape-form"><a class="botao" href="{% url 'irmaos_lista' %}?vinculo=filiado">Ver os Filiados</a><a class="botao claro" href="{% url 'irmaos_lista' %}">Ver todos os Irmãos</a></div>
+  <div class="rodape-form"><a class="botao" href="{% url 'irmaos_lista' %}">Ver os Irmãos</a></div>
 </section>
 {% endif %}
 {% endblock %}

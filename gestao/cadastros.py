@@ -20,8 +20,8 @@ from .models import (Ata, Bem, CampoExtra, CertificadoVisita, ContaBancaria, Dep
 # ---------------------------------------------------------------- Secretaria
 Recurso("irmaos", Irmao, "secretaria", form=IrmaoForm, relacionados=("grau",),
         colunas=[("Nome", "nome"), ("CIM", "cim"), ("Grau", "grau"), ("Cargo", "cargo"), ("Situação", "situacao"),
-                 ("Vínculo GOB-SP", lambda i: i.vinculo_texto), ("Celular", "celular"), ("E-mail", "email")],
-        busca=("nome", "cim", "cpf", "email", "loja_vinculo"), filtros=("situacao", "vinculo", "grau"),
+                 ("Celular", "celular"), ("E-mail", "email")],
+        busca=("nome", "cim", "cpf", "email"), filtros=("situacao", "grau"),
         acoes=[("Ficha", "irmao_ficha")], classe_linha=lambda i: "" if i.no_quadro else "apagado",
         acoes_topo=[("Importar do Excel ou do GOB-SP", "importar_irmaos")], selecao="irmaos_excluir_varios",
         ajuda="O grau é atualizado pelo Controle de Graus (abra a ficha do Irmão).")

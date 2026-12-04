@@ -56,27 +56,15 @@ class FormSimples(forms.Form):
 class IrmaoForm(FormDaLoja):
     class Meta:
         model = Irmao
-        exclude = ["loja", "extras", "grau"]
+        exclude = ["loja", "extras", "grau", "vinculo", "loja_vinculo"]  # vínculo vem do GOB-SP
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["vinculo"].required = False  # vazio = Cotizante
         self.campos_extras = list(CampoExtra.objects.filter(loja=self.loja))
         for extra in self.campos_extras:
             self.fields[f"extra_{extra.pk}"] = forms.CharField(
                 label=extra.rotulo, required=False, max_length=200,
                 initial=(self.instance.extras or {}).get(str(extra.pk), ""))
-
-    def clean_vinculo(self):
-        return self.cleaned_data.get("vinculo") or "cotizante"
-
-    def clean(self):
-        dados = super().clean()
-        if dados.get("vinculo") != "filiado":
-            dados["loja_vinculo"] = ""  # só Filiado tem a Loja nº
-        elif not (dados.get("loja_vinculo") or "").strip():
-            self.add_error("loja_vinculo", "Informe o número da Loja (como aparece no GOB-SP: “Filiado · nº …”).")
-        return dados
 
     def save(self, commit=True):
         self.instance.extras = {str(e.pk): self.cleaned_data.get(f"extra_{e.pk}", "") for e in self.campos_extras

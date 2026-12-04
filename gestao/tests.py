@@ -709,7 +709,7 @@ class AdministradorQueNuncaEntrou(TestCase):
         call_command("garantir_admin", stdout=StringIO())
         admin.refresh_from_db()
         self.assertTrue(admin.check_password("troquei-a-minha-senha-9"))  # já entrou: a instalação não mexe mais
-        self.assertContains(self.client.get(reverse("entrar")), "Versão 02/12/2026-A")
+        self.assertContains(self.client.get(reverse("entrar")), "Versão 04/12/2026-A")
 
 
 def importacao_colunas():
@@ -1535,9 +1535,8 @@ class ConferenciaGOB(Base):
         resposta = self.client.post(url, {"acao": "gravar", "incluir_novos": "1"}, follow=True)
         self.assertContains(resposta, "Cadastro atualizado")
         self.assertTrue(Irmao.objects.filter(loja=self.loja, nome="Fulano Novo de Tal", vinculo="cotizante").exists())
-        lista = self.client.get(reverse("irmaos_lista") + "?vinculo=filiado")
-        self.assertContains(lista, "Bento Exemplo Silva")
-        self.assertNotContains(lista, "Irmão 2<")
+        lista = self.client.get(reverse("irmaos_lista"))
+        self.assertNotContains(lista, "Vínculo GOB-SP")  # não aparece nas telas da Secretaria
 
     def test_so_secretaria(self):
         self.entrar(self.tesoureiro)

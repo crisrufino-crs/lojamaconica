@@ -18,9 +18,11 @@ from .models import (Ata, Bem, CampoExtra, CertificadoVisita, ContaBancaria, Dep
                      Transferencia, Usuario)
 
 # ---------------------------------------------------------------- Secretaria
-Recurso("irmaos", Irmao, "secretaria", form=IrmaoForm, relacionados=("grau",),
-        colunas=[("Nome", "nome"), ("CIM", "cim"), ("Grau", "grau"), ("Cargo", "cargo"), ("Situação", "situacao"),
-                 ("Celular", "celular"), ("E-mail", "email")],
+Recurso("irmaos", Irmao, "secretaria", form=IrmaoForm, relacionados=("grau",), prefetch=("graus__grau",),
+        # mesma ordem do Quadro de Obreiros do GOB-SP
+        colunas=[("CIM", "cim"), ("Nome", "nome"), ("Grau", "grau"), ("Cargo", "cargo"),
+                 ("Vínculo", lambda i: i.vinculo_texto), ("Iniciação", "data_iniciacao"),
+                 ("Elevação", lambda i: i.data_elevacao), ("Exaltação", lambda i: i.data_exaltacao)],
         busca=("nome", "cim", "cpf", "email"), filtros=("situacao", "grau"),
         acoes=[("Ficha", "irmao_ficha")], classe_linha=lambda i: "" if i.no_quadro else "apagado",
         acoes_topo=[("Importar do Excel ou do GOB-SP", "importar_irmaos")], selecao="irmaos_excluir_varios",

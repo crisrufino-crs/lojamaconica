@@ -709,7 +709,7 @@ class AdministradorQueNuncaEntrou(TestCase):
         call_command("garantir_admin", stdout=StringIO())
         admin.refresh_from_db()
         self.assertTrue(admin.check_password("troquei-a-minha-senha-9"))  # já entrou: a instalação não mexe mais
-        self.assertContains(self.client.get(reverse("entrar")), "Versão 04/12/2026-A")
+        self.assertContains(self.client.get(reverse("entrar")), "Versão 04/12/2026-B")
 
 
 def importacao_colunas():
@@ -1511,7 +1511,7 @@ class ConferenciaGOB(Base):
         i0, i1 = Irmao.objects.get(pk=self.irmaos[0].pk), Irmao.objects.get(pk=self.irmaos[1].pk)
         self.assertEqual((i0.vinculo, i0.grau.nome, i0.cargo, i0.cotizante), ("cotizante", "Mestre Instalado", "Venerável Mestre", True))
         self.assertEqual((i1.vinculo, i1.loja_vinculo, i1.cim, i1.cotizante), ("filiado", "464", "222222", False))
-        self.assertEqual(i1.vinculo_texto, "Filiado · Loja nº 464")
+        self.assertEqual(i1.vinculo_texto, "Filiado · nº 464")
         self.assertEqual(i1.data_iniciacao, date(2010, 8, 4))
         self.assertTrue(i1.graus.filter(grau__nome="Mestre", data=date(2012, 12, 14)).exists())
         # registrar outro grau depois não rebaixa o Mestre Instalado que veio do GOB-SP
@@ -1531,12 +1531,14 @@ class ConferenciaGOB(Base):
         arquivo = SimpleUploadedFile("Minha Loja.txt", self.TEXTO.encode(), content_type="text/plain")
         resposta = self.client.post(reverse("importar_irmaos"), {"arquivo": arquivo}, follow=True)
         self.assertContains(resposta, "Diferenças encontradas")
-        self.assertContains(resposta, "Filiado · Loja nº 464")
+        self.assertContains(resposta, "Filiado · nº 464")
         resposta = self.client.post(url, {"acao": "gravar", "incluir_novos": "1"}, follow=True)
         self.assertContains(resposta, "Cadastro atualizado")
         self.assertTrue(Irmao.objects.filter(loja=self.loja, nome="Fulano Novo de Tal", vinculo="cotizante").exists())
         lista = self.client.get(reverse("irmaos_lista"))
-        self.assertNotContains(lista, "Vínculo GOB-SP")  # não aparece nas telas da Secretaria
+        self.assertContains(lista, "Exaltação")  # colunas como no Quadro de Obreiros do GOB-SP
+        self.assertContains(lista, "Filiado · nº 464")
+        self.assertContains(lista, "14/12/2012")
 
     def test_so_secretaria(self):
         self.entrar(self.tesoureiro)

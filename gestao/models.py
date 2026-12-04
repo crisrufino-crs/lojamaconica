@@ -214,9 +214,22 @@ class Irmao(DaLoja):
 
     @property
     def vinculo_texto(self):
-        """'Cotizante' ou 'Filiado · Loja nº 464', como no GOB-SP."""
+        """'Cotizante' ou 'Filiado · nº 464', como no Quadro de Obreiros do GOB-SP."""
         texto = self.get_vinculo_display()
-        return f"{texto} · Loja nº {self.loja_vinculo}" if self.loja_vinculo else texto
+        return f"{texto} · nº {self.loja_vinculo}" if self.loja_vinculo else texto
+
+    def _data_do_grau(self, ordem):
+        # usa self.graus.all() para aproveitar o prefetch da lista de Irmãos
+        datas = [h.data for h in self.graus.all() if h.grau.ordem == ordem and h.data]
+        return min(datas) if datas else None
+
+    @property
+    def data_elevacao(self):
+        return self._data_do_grau(2)
+
+    @property
+    def data_exaltacao(self):
+        return self._data_do_grau(3)
 
     @property
     def valor_mensalidade(self):

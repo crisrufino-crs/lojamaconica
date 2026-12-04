@@ -21,13 +21,14 @@ RECURSOS = {}
 class Recurso:
     def __init__(self, slug, modelo, modulo, colunas, campos=None, form=None, busca=(), filtros=(), fixos=None,
                  acoes=(), acoes_topo=(), apos_salvar=None, titulo=None, ajuda="", classe_linha=None,
-                 pode_incluir=True, pode_excluir=True, ordem=None, relacionados=(), selecao=None, aviso_exclusao=None, alfabetica=None):
+                 pode_incluir=True, pode_excluir=True, ordem=None, relacionados=(), prefetch=(), selecao=None, aviso_exclusao=None, alfabetica=None):
         self.slug, self.modelo, self.modulo, self.colunas = slug, modelo, modulo, colunas
         self.busca, self.filtros, self.fixos = busca, filtros, fixos or {}
         self.acoes, self.acoes_topo, self.apos_salvar = acoes, acoes_topo, apos_salvar
         self.titulo = titulo or str(modelo._meta.verbose_name_plural).capitalize()
         self.singular = str(modelo._meta.verbose_name)
         self.ajuda, self.classe_linha = ajuda, classe_linha
+        self.prefetch = prefetch
         self.pode_incluir, self.pode_excluir, self.ordem, self.relacionados = pode_incluir, pode_excluir, ordem, relacionados
         # Nome da tela que recebe os registros marcados na lista (exclusão em lote). Todas as listas dos módulos
         # têm; a de usuários (Administração) não, para ninguém apagar os acessos por engano.
@@ -84,6 +85,8 @@ class Recurso:
         qs = self.modelo.objects.filter(loja=request.loja, **self.fixos)
         if self.relacionados:
             qs = qs.select_related(*self.relacionados)
+        if self.prefetch:
+            qs = qs.prefetch_related(*self.prefetch)
         return qs.order_by(*self.ordem) if self.ordem else qs
 
     def opcoes_filtro(self, request):

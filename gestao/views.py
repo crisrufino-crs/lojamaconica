@@ -870,6 +870,29 @@ def arquivo(request, caminho):
 def cartas_inadimplencia(request):
     """Prancha de notificação (Art. 49): Irmãos cotizantes com 3 meses ou mais de atraso. Só envia com o clique do Tesoureiro."""
     loja = request.loja
+    if request.method == "POST" and request.POST.get("acao") == "marcar":
+        irmao = Irmao.objects.filter(loja=loja, pk=request.POST.get("irmao") or 0).first()
+        if irmao is None:
+            messages.error(request, "Escolha o Irmão que será marcado como inadimplente.")
+        else:
+            valor = (request.POST.get("valor") or "").strip().replace("R$", "").strip()
+            if "," in valor:
+                valor = valor.replace(".", "").replace(",", ".")
+            try:
+                irmao.inadimplencia_valor = Decimal(valor) if valor else None
+            except Exception:
+                messages.error(request, "Valor inválido. Use, por exemplo, 540,00.")
+                return redirect("cartas_inadimplencia")
+            irmao.inadimplente_marcado = True
+            irmao.inadimplencia_periodo = (request.POST.get("periodo") or "").strip()[:120]
+            irmao.save(update_fields=["inadimplente_marcado", "inadimplencia_periodo", "inadimplencia_valor"])
+            messages.success(request, f"Ir∴ {irmao.nome} marcado como inadimplente. Confira a linha dele e envie a carta.")
+        return redirect("cartas_inadimplencia")
+    if request.method == "POST" and request.POST.get("desmarcar"):
+        Irmao.objects.filter(loja=loja, pk=request.POST.get("desmarcar")).update(
+            inadimplente_marcado=False, inadimplencia_periodo="", inadimplencia_valor=None)
+        messages.success(request, "Marcação de inadimplente retirada.")
+        return redirect("cartas_inadimplencia")
     itens = cobranca.inadimplentes(loja)
     if request.method == "POST":
         escolhidos = set(request.POST.getlist("irmaos"))
@@ -893,7 +916,9 @@ def cartas_inadimplencia(request):
     return render(request, "gestao/inadimplencia.html", {
         "modulo": "tesouraria", "itens": itens, "enviadas": enviadas, "meses": cobranca.MESES_ATRASO,
         "tesoureiro": cobranca.nome_tesoureiro(loja, request.user),
-        "total": sum((i["total"] for i in itens), 0)})
+        "total": sum((i["total"] for i in itens), 0),
+        "para_marcar": Irmao.objects.filter(loja=loja, situacao__in=Irmao.NO_QUADRO, inadimplente_marcado=False)
+        .order_by("nome").only("pk", "nome", "cim")})
 
 
 @exige("tesouraria")
@@ -901,7 +926,7 @@ def carta_previa(request, irmao_pk):
     """Mostra como a carta vai sair (sem número), para conferir ou imprimir."""
     item = next((i for i in cobranca.inadimplentes(request.loja) if i["irmao"].pk == irmao_pk), None)
     if item is None:
-        messages.error(request, "Este Irmão não tem atraso de 3 meses ou mais.")
+        messages.error(request, "Este Irmão não tem atraso de 3 meses ou mais nem está marcado como inadimplente.")
         return redirect("cartas_inadimplencia")
     texto = cobranca.montar_texto(request.loja, item, None, timezone.localdate().year,
                                   cobranca.nome_tesoureiro(request.loja, request.user))

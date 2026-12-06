@@ -15,7 +15,7 @@ from django.utils import timezone
 from . import boleto, push, servicos
 from .crud import RECURSOS
 from .models import (Ata, Bem, Boleto, CampoExtra, CertificadoVisita, ContaBancaria, Emprestimo, Evento, Grau,
-                     HistoricoGrau, InscricaoPush, Irmao, Lancamento, Licenca, Loja, Notificacao, PlanoConta, Presenca,
+                     HistoricoGrau, InscricaoPush, Irmao, Lancamento, Licenca, Loja, Notificacao, PlanoConta, PranchaCobranca, Presenca,
                      Sessao, Transferencia, Usuario)
 from .relatorios import RELATORIOS
 
@@ -709,7 +709,7 @@ class AdministradorQueNuncaEntrou(TestCase):
         call_command("garantir_admin", stdout=StringIO())
         admin.refresh_from_db()
         self.assertTrue(admin.check_password("troquei-a-minha-senha-9"))  # já entrou: a instalação não mexe mais
-        self.assertContains(self.client.get(reverse("entrar")), "Versão 04/12/2026-B")
+        self.assertContains(self.client.get(reverse("entrar")), "Versão 06/12/2026-A")
 
 
 def importacao_colunas():
@@ -1543,3 +1543,89 @@ class ConferenciaGOB(Base):
     def test_so_secretaria(self):
         self.entrar(self.tesoureiro)
         self.assertIn(self.client.get(reverse("conferir_gob")).status_code, (302, 403))
+
+
+class CartasDeInadimplencia(Base):
+    """Prancha do Art. 49: só cotizantes com 3+ meses de atraso, e só com autorização do Tesoureiro."""
+
+    def setUp(self):
+        from . import cobranca
+        self.cobranca = cobranca
+        hoje = timezone.localdate()
+        Irmao.objects.filter(pk=self.irmaos[3].pk).update(cargo="Tesoureiro")
+        self.loja.oriente = "São Paulo"
+        self.loja.save()
+        # Irmão 1: 4 mensalidades atrasadas (a mais antiga há 4 meses) -> recebe a carta
+        for m in (4, 3, 2, 1):
+            self.receber(self.irmaos[1], "150", cobranca.meses_antes(hoje, m))
+        # Irmão 2: só 1 mês de atraso -> não recebe
+        self.receber(self.irmaos[2], "150", cobranca.meses_antes(hoje, 1))
+        # Irmão 0: filiado (não paga aqui) com débito antigo -> não recebe
+        Irmao.objects.filter(pk=self.irmaos[0].pk).update(cotizante=False, vinculo="filiado", loja_vinculo="464")
+        self.receber(self.irmaos[0], "150", cobranca.meses_antes(hoje, 6))
+
+    def test_lista_so_cotizantes_com_3_meses(self):
+        itens = self.cobranca.inadimplentes(self.loja)
+        self.assertEqual([i["irmao"].pk for i in itens], [self.irmaos[1].pk])
+        self.assertEqual(itens[0]["total"], D("600"))
+        self.assertIn("4 lançamentos", itens[0]["periodo"])
+
+    def test_texto_da_prancha(self):
+        item = self.cobranca.inadimplentes(self.loja)[0]
+        texto = self.cobranca.montar_texto(self.loja, item, 7, 2026, "Irmão 3")
+        for trecho in ("PRANCHA DE NOTIFICAÇÃO PARA REGULARIZAÇÃO DE DÉBITOS MAÇÔNICOS", "Prancha nº: 007/2026",
+                       "Ao Querido Ir∴ Irmão 1", "Valor total do débito: R$ 600,00", "Art. 49",
+                       "Or∴ de São Paulo", "Ir∴ Irmão 3\nTesoureiro"):
+            self.assertIn(trecho, texto)
+
+    def test_envio_precisa_de_autorizacao_e_envia_email(self):
+        from django.core import mail
+        self.entrar(self.tesoureiro)
+        url = reverse("cartas_inadimplencia")
+        pagina = self.client.get(url)
+        self.assertContains(pagina, "Enviar carta de inadimplência")
+        self.assertContains(pagina, "Irmão 1")
+        self.assertNotContains(pagina, "<b>Irmão 2</b>")
+        self.assertEqual(self.client.get(reverse("carta_previa", args=[self.irmaos[1].pk])).status_code, 200)
+        # sem marcar "Autorizo": nada sai
+        self.client.post(url, {"irmaos": [self.irmaos[1].pk]})
+        self.assertEqual(len(mail.outbox), 0)
+        resposta = self.client.post(url, {"irmaos": [self.irmaos[1].pk], "autorizo": "1"}, follow=True)
+        self.assertEqual(len(mail.outbox), 1)
+        email = mail.outbox[0]
+        self.assertEqual(email.to, ["i1@exemplo.com.br"])
+        self.assertIn("Prancha nº 001/", email.subject)
+        self.assertIn("Ir∴ Irmão 3\nTesoureiro", email.body)
+        self.assertContains(resposta, "carta(s) de inadimplência enviada(s)")
+        prancha = PranchaCobranca.objects.get(loja=self.loja)
+        self.assertEqual((prancha.numero, prancha.irmao_id, prancha.valor), (1, self.irmaos[1].pk, D("600")))
+        self.assertEqual(self.client.get(reverse("carta_enviada", args=[prancha.pk])).status_code, 200)
+
+    def test_outros_usuarios_nao_enviam(self):
+        self.entrar(self.comum)
+        self.assertIn(self.client.get(reverse("cartas_inadimplencia")).status_code, (302, 403))
+
+
+class TextoDaCartaDeInadimplencia(Base):
+    """Relatórios › Texto da carta de inadimplência: a Loja muda o texto, e as cartas saem com ele."""
+
+    def test_editar_e_voltar_ao_padrao(self):
+        from . import cobranca
+        self.entrar(self.tesoureiro)
+        self.assertContains(self.client.get(reverse("relatorios")), "Texto da carta de inadimplência")
+        url = reverse("texto_inadimplencia")
+        self.assertContains(self.client.get(url), "[NOME DO IRMÃO]")
+        self.client.post(url, {"acao": "salvar", "texto": "Querido Ir∴ [NOME DO IRMÃO], débito de [VALOR] ([PERÍODO]). Prancha [NÚMERO DA PRANCHA] – Loja nº [NÚMERO]."})
+        self.loja.refresh_from_db()
+        item = {"irmao": self.irmaos[1], "periodo": "julho/2026", "total": D("150")}
+        texto = cobranca.montar_texto(self.loja, item, 3, 2026, "Tes")
+        self.assertEqual(texto, f"Querido Ir∴ Irmão 1, débito de R$ 150,00 (julho/2026). Prancha 003/2026 – Loja nº {self.loja.numero}.")
+        self.client.post(url, {"acao": "padrao"})
+        self.loja.refresh_from_db()
+        self.assertEqual(self.loja.texto_carta_inadimplencia, "")
+        self.assertIn("Art. 49", cobranca.montar_texto(self.loja, item, 3, 2026, "Tes"))
+
+    def test_so_tesouraria(self):
+        self.entrar(self.comum)
+        self.assertIn(self.client.get(reverse("texto_inadimplencia")).status_code, (302, 403))
+        self.assertNotContains(self.client.get(reverse("relatorios")), "Texto da carta de inadimplência")

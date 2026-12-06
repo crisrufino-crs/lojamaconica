@@ -199,7 +199,8 @@ class RecursoReceber(Recurso):
 RecursoReceber("receber", Lancamento, "tesouraria", titulo="Contas a receber", form=ReceberForm, fixos={"tipo": "R"},
         relacionados=("irmao", "plano"), colunas=COLUNAS_LANCAMENTO, busca=("descricao", "irmao__nome", "favorecido"),
         filtros=("irmao", "plano"), acoes=ACOES_LANCAMENTO, classe_linha=_classe_lancamento, alfabetica=QUEM,
-        acoes_topo=[("Mensalidades em série", "mensalidades_serie")], aviso_exclusao=_aviso_lancamentos)
+        acoes_topo=[("Enviar carta de inadimplência", "cartas_inadimplencia"), ("Mensalidades em série", "mensalidades_serie")],
+        aviso_exclusao=_aviso_lancamentos)
 
 Recurso("pagar", Lancamento, "tesouraria", titulo="Contas a pagar", form=PagarForm, fixos={"tipo": "P"}, alfabetica=QUEM,
         relacionados=("irmao", "plano"), colunas=COLUNAS_LANCAMENTO, busca=("descricao", "irmao__nome", "favorecido"),
@@ -299,7 +300,7 @@ MENUS = {
                    ("Mensalidades em série", "mensalidades_serie"), ("Boletos", "boletos"),
                    ("Transferências", "transferencias_lista"), ("Contas e caixas", "contas_lista"),
                    ("Plano de contas", "plano-contas_lista"), ("Importar planilha", "importar_financeiro"),
-                   ("Análise financeira", "analise_financeira")],
+                   ("Análise financeira", "analise_financeira"), ("Cartas de inadimplência", "cartas_inadimplencia")],
     "chancelaria": [("Sessões e presença", "sessoes_lista"), ("Licenças", "licencas_lista"),
                     ("Certificados de visita", "visitas_lista")],
     "hospitalaria": [("Bens e materiais", "bens_lista"), ("Empréstimos", "emprestimos_lista")],

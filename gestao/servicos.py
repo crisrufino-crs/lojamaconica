@@ -315,6 +315,13 @@ def rotina_diaria(loja, hoje=None):
         lembretes.append(f"{e.titulo} às {hora}" + (f" — {e.local}" if e.local else ""))
     for texto in lembretes:
         notificar(loja, usuarios, "Lembrete: é hoje!", texto)
+    # Cartas de inadimplência (Art. 49): avisa o Tesoureiro; o envio só acontece com a autorização dele
+    from . import cobranca
+    pendentes = [i for i in cobranca.inadimplentes(loja, hoje) if not i["ultima"]]
+    if pendentes and hoje.day == 1:
+        notificar(loja, [u for u in usuarios if u.pode("tesouraria")], "Cartas de inadimplência",
+                  f"{len(pendentes)} Irmão(s) cotizante(s) com 3 meses ou mais de atraso aguardam sua autorização "
+                  "em Tesouraria › Cartas de inadimplência.")
     registro.resumo = f"{len(aniversariantes)} aniversariante(s), {emails} e-mail(s), {len(lembretes)} lembrete(s)"
     registro.save(update_fields=["resumo"])
     return registro.resumo

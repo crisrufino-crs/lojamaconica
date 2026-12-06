@@ -10,7 +10,10 @@ from decimal import Decimal
 from email.utils import parseaddr
 
 from django.conf import settings
-from django.core.mail import EmailMessage, get_connection
+import re
+from html import escape
+
+from django.core.mail import EmailMultiAlternatives, get_connection
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -37,6 +40,26 @@ def _mes(d):
 def _moeda(valor):
     texto = f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     return f"R$ {texto}"
+
+
+def nome_da_loja(loja):
+    """Nome sem o "A∴R∴L∴S∴" do começo (a carta já escreve "A∴ R∴ L∴ S∴ [NOME DA LOJA]")."""
+    return re.sub(r"^\s*A\W*R\W*L\W*S\W*(?=\w)", "", loja.nome or "").strip() or loja.nome
+
+
+def nome_simples(loja):
+    """Nome para o remetente do e-mail, sem símbolos (alguns provedores, como o iCloud, recusam)."""
+    texto = re.sub(r"[^\w\s'.\-ºª]", "", nome_da_loja(loja).replace("`", "'")).strip()
+    texto = " ".join(p.title() if p.isupper() and len(p) > 2 else p for p in texto.split())
+    return f"Loja {texto} nº {loja.numero}" if loja.numero else f"Loja {texto}"
+
+
+def html_da_carta(texto):
+    paragrafos = [escape(p).replace("\n", "<br>") for p in texto.strip().split("\n\n")]
+    corpo = "".join(f'<p style="margin:0 0 14px">{p}</p>' for p in paragrafos)
+    return ('<!doctype html><html lang="pt-BR"><body style="margin:0;background:#f4f4f4">'
+            '<div style="max-width:680px;margin:0 auto;background:#ffffff;padding:32px 36px;'
+            'font:15px/1.6 Georgia,\'Times New Roman\',serif;color:#1b2638">' + corpo + '</div></body></html>')
 
 
 def data_extenso(d):
@@ -156,7 +179,7 @@ def montar_texto(loja, item, numero, ano, tesoureiro, hoje=None):
     valores = {
         "[NÚMERO DA PRANCHA]": f"{numero:03d}/{ano}" if numero else f"____/{ano}",  # antes de [NÚMERO]
         "[NOME DO IRMÃO]": item["irmao"].nome, "[PERÍODO]": item["periodo"], "[VALOR]": _moeda(item["total"]),
-        "[NOME DA LOJA]": loja.nome, "[NÚMERO]": str(loja.numero or ""), "[ORIENTE]": loja.oriente or "__________________",
+        "[NOME DA LOJA]": nome_da_loja(loja), "[NÚMERO]": str(loja.numero or ""), "[ORIENTE]": loja.oriente or "__________________",
         "[DATA]": data_extenso(hoje), "[NOME DO TESOUREIRO]": tesoureiro,
     }
     texto = texto_modelo(loja)
@@ -173,7 +196,7 @@ def enviar(loja, itens, usuario=None, hoje=None):
     hoje = hoje or timezone.localdate()
     tesoureiro = nome_tesoureiro(loja, usuario)
     remetente = parseaddr(settings.DEFAULT_FROM_EMAIL)[1] or settings.DEFAULT_FROM_EMAIL
-    nome_remetente = f"Tesouraria - {loja}".replace('"', "").replace("\\", "")
+    nome_remetente = f"Tesouraria - {nome_simples(loja)}"
     resultado = {"enviadas": [], "sem_email": [], "falhas": []}
     conexao = get_connection()
     for item in itens:
@@ -185,10 +208,11 @@ def enviar(loja, itens, usuario=None, hoje=None):
         with transaction.atomic():
             numero = proximo_numero(loja, hoje.year)
             texto = montar_texto(loja, item, numero, hoje.year, tesoureiro, hoje)
-            mensagem = EmailMessage(
-                subject=f"Prancha nº {numero:03d}/{hoje.year} – Regularização de obrigações financeiras (pessoal e confidencial)",
+            mensagem = EmailMultiAlternatives(
+                subject=f"Prancha nº {numero:03d}/{hoje.year} - Tesouraria da {nome_simples(loja)}",
                 body=texto, from_email=f'"{nome_remetente}" <{remetente}>', to=[email],
                 reply_to=[loja.email] if loja.email else None)
+            mensagem.attach_alternative(html_da_carta(texto), "text/html")
             try:
                 ok = conexao.send_messages([mensagem])
             except Exception:  # serviço de e-mail fora do ar ou recusou: não numera nem grava

@@ -1,12 +1,13 @@
 {% extends "gestao/base.html" %}{% load gestao_tags %}
 {% block titulo %}Cartas de inadimplência{% endblock %}
 {% block conteudo %}
+<style>.marcar-inadimplente{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(0,1fr) auto;gap:12px;align-items:end}@media (max-width:768px){.marcar-inadimplente{grid-template-columns:1fr}}</style>
 <div class="cabecalho"><div><h1>Cartas de inadimplência</h1>
-  <p class="suave">Prancha de notificação do Tesoureiro (Art. 49 do Regulamento Geral da Federação) para os Irmãos <b>cotizantes</b> com atraso de {{ meses }} meses ou mais. A carta só é enviada quando o Tesoureiro autoriza e clica em <b>Enviar carta de inadimplência</b>. Cada Irmão recebe um e-mail individual, pessoal e confidencial.</p></div>
+  <p class="suave">Prancha de notificação do Tesoureiro (Art. 49 do Regulamento Geral da Federação) para os Irmãos <b>cotizantes</b> com atraso de {{ meses }} meses ou mais e para os que o Tesoureiro marcar como inadimplentes. A carta só é enviada quando o Tesoureiro autoriza e clica em <b>Enviar carta de inadimplência</b>. Cada Irmão recebe um e-mail individual, pessoal e confidencial.</p></div>
   <div class="acoes"><a class="botao claro" href="{% url 'receber_lista' %}">Contas a receber</a></div></div>
 
 <div class="grade">
-  <div class="card cartao-numero"><div class="rotulo">Irmãos com {{ meses }}+ meses de atraso</div><div class="valor">{{ itens|length }}</div><div class="nota">só cotizantes do quadro</div></div>
+  <div class="card cartao-numero"><div class="rotulo">Irmãos na lista</div><div class="valor">{{ itens|length }}</div><div class="nota">{{ meses }}+ meses de atraso ou marcados</div></div>
   <div class="card cartao-numero"><div class="rotulo">Total em atraso</div><div class="valor">{{ total|brl }}</div><div class="nota">desses Irmãos</div></div>
   <div class="card cartao-numero"><div class="rotulo">Assinatura</div><div class="valor" style="font-size:18px">Ir∴ {{ tesoureiro }}</div><div class="nota">Tesoureiro</div></div>
 </div>
@@ -17,7 +18,7 @@
     <thead><tr><th><input type="checkbox" id="todos" aria-label="Marcar todos"></th><th>Irmão</th><th>Período em atraso</th><th class="num">Valor</th><th>E-mail</th><th>Última carta</th><th class="acoes"></th></tr></thead>
     <tbody>{% for i in itens %}<tr>
       <td><input type="checkbox" name="irmaos" value="{{ i.irmao.pk }}" class="marca" {% if i.irmao.email and not i.recente %}checked{% endif %} {% if not i.irmao.email %}disabled{% endif %} aria-label="Enviar para {{ i.irmao.nome }}"></td>
-      <td><b>{{ i.irmao.nome }}</b></td><td>{{ i.periodo }}</td><td class="num">{{ i.total|brl }}</td>
+      <td><b>{{ i.irmao.nome }}</b>{% if i.marcado %}<br>{% selo "marcado pelo Tesoureiro" "atencao" %} <button style="background:none;border:0;padding:0;color:var(--primaria);text-decoration:underline;cursor:pointer;font:inherit" name="desmarcar" value="{{ i.irmao.pk }}" formnovalidate>desmarcar</button>{% endif %}</td><td>{{ i.periodo }}</td><td class="num">{{ i.total|brl }}</td>
       <td>{% if i.irmao.email %}{{ i.irmao.email }}{% else %}{% selo "sem e-mail" "ruim" %}{% endif %}</td>
       <td>{% if i.ultima %}{{ i.ultima|date:"d/m/Y" }}{% if i.recente %}<br><span class="suave">ainda no prazo de 30 dias</span>{% endif %}{% else %}—{% endif %}</td>
       <td class="acoes"><a href="{% url 'carta_previa' i.irmao.pk %}">Ver a carta</a></td></tr>{% endfor %}</tbody>
@@ -34,6 +35,17 @@ document.getElementById('form-cartas').addEventListener('submit',function(){var 
 {% else %}
 <section class="card"><p>Nenhum Irmão cotizante tem atraso de {{ meses }} meses ou mais. 🙂</p></section>
 {% endif %}
+
+<section class="card" style="margin-top:24px"><h2>Marcar Irmão como inadimplente</h2>
+  <p class="ajuda">Use para enviar a carta a um Irmão que não entrou na lista automática. O período e o valor são opcionais: em branco, o sistema usa as mensalidades vencidas em aberto dele.</p>
+  <form method="post" class="marcar-inadimplente">{% csrf_token %}
+    <input type="hidden" name="acao" value="marcar">
+    <div class="campo"><label for="m-irmao">Irmão</label><select id="m-irmao" name="irmao" required><option value="">— escolha —</option>{% for m in para_marcar %}<option value="{{ m.pk }}">{{ m.nome }}{% if m.cim %} (CIM {{ m.cim }}){% endif %}</option>{% endfor %}</select></div>
+    <div class="campo"><label for="m-periodo">Período em atraso <span class="suave">(opcional)</span></label><input type="text" id="m-periodo" name="periodo" maxlength="120" placeholder="ex.: março a novembro/2026"></div>
+    <div class="campo"><label for="m-valor">Valor <span class="suave">(opcional)</span></label><input type="text" id="m-valor" name="valor" inputmode="decimal" placeholder="ex.: 540,00"></div>
+    <button class="botao">Marcar como inadimplente</button>
+  </form>
+</section>
 
 <h2 style="margin-top:32px">Cartas já enviadas</h2>
 {% if enviadas %}<div class="card justo"><div class="rolagem"><table>

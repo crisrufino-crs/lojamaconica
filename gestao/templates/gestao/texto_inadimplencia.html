@@ -1,0 +1,29 @@
+{% extends "gestao/base.html" %}
+{% block titulo %}Texto da carta de inadimplência{% endblock %}
+{% block conteudo %}
+<style>
+.duas{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
+.duas textarea{width:100%;min-height:640px;font:14px/1.55 Georgia,"Times New Roman",serif;padding:12px;box-sizing:border-box}
+.previa{white-space:pre-wrap;font:14px/1.55 Georgia,"Times New Roman",serif}
+.campos{width:100%}.campos td:first-child{font-family:monospace;white-space:nowrap}
+@media (max-width:900px){.duas{grid-template-columns:1fr}}
+</style>
+<div class="cabecalho"><div><h1>Texto da carta de inadimplência</h1>
+  <p class="suave">Este é o texto da Prancha enviada em Tesouraria › Cartas de inadimplência. Os campos entre colchetes, como <b>[NOME DO IRMÃO]</b>, são preenchidos pelo sistema em cada carta. {% if personalizado %}<b>Esta Loja usa um texto próprio.</b>{% else %}Hoje a Loja usa o texto padrão.{% endif %}</p></div>
+  <div class="acoes"><a class="botao claro" href="{% url 'relatorios' %}">Relatórios</a><a class="botao claro" href="{% url 'cartas_inadimplencia' %}">Cartas de inadimplência</a></div></div>
+<form method="post">{% csrf_token %}
+<div class="duas">
+  <section class="card"><h2>Texto</h2>
+    <textarea name="texto" id="texto" aria-label="Texto da carta">{{ texto }}</textarea>
+    <div class="rodape-form"><button class="botao" name="acao" value="salvar">Salvar texto</button>
+      {% if personalizado %}<button class="botao claro" name="acao" value="padrao">Voltar ao texto padrão</button>{% endif %}</div>
+  </section>
+  <div>
+    <section class="card"><h2>Campos que o sistema preenche</h2>
+      <table class="campos"><tbody>{% for campo, descricao in campos %}<tr><td>{{ campo }}</td><td class="suave">{{ descricao }}</td></tr>{% endfor %}</tbody></table>
+      <p class="ajuda">Escreva o campo exatamente assim, com os colchetes, onde quiser que a informação apareça.</p></section>
+    <section class="card"><h2>Como fica (exemplo com o texto salvo)</h2><div class="previa">{{ previa }}</div></section>
+  </div>
+</div>
+</form>
+{% endblock %}

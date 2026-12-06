@@ -709,7 +709,7 @@ class AdministradorQueNuncaEntrou(TestCase):
         call_command("garantir_admin", stdout=StringIO())
         admin.refresh_from_db()
         self.assertTrue(admin.check_password("troquei-a-minha-senha-9"))  # já entrou: a instalação não mexe mais
-        self.assertContains(self.client.get(reverse("entrar")), "Versão 06/12/2026-B")
+        self.assertContains(self.client.get(reverse("entrar")), "Versão 06/12/2026-C")
 
 
 def importacao_colunas():
@@ -1631,3 +1631,35 @@ class TextoDaCartaDeInadimplencia(Base):
         self.entrar(self.comum)
         self.assertIn(self.client.get(reverse("texto_inadimplencia")).status_code, (302, 403))
         self.assertNotContains(self.client.get(reverse("relatorios")), "Texto da carta de inadimplência")
+
+
+class MarcarInadimplente(Base):
+    """O Tesoureiro marca um Irmão como inadimplente (sem 3 meses de atraso) e envia a carta."""
+
+    def test_marcar_enviar_e_desmarcar(self):
+        from django.core import mail
+        from . import cobranca
+        self.entrar(self.tesoureiro)
+        url = reverse("cartas_inadimplencia")
+        self.assertEqual(cobranca.inadimplentes(self.loja), [])
+        self.assertContains(self.client.get(url), "Marcar Irmão como inadimplente")
+        self.client.post(url, {"acao": "marcar", "irmao": self.irmaos[2].pk, "periodo": "outubro e novembro/2026",
+                               "valor": "360,00"})
+        itens = cobranca.inadimplentes(self.loja)
+        self.assertEqual([(i["irmao"].pk, i["total"], i["periodo"], i["marcado"]) for i in itens],
+                         [(self.irmaos[2].pk, D("360.00"), "outubro e novembro/2026", True)])
+        self.client.post(url, {"irmaos": [self.irmaos[2].pk], "autorizo": "1"})
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Valor total do débito: R$ 360,00", mail.outbox[0].body)
+        self.assertIn("Período em atraso: outubro e novembro/2026", mail.outbox[0].body)
+        self.client.post(url, {"desmarcar": self.irmaos[2].pk})
+        self.assertEqual(cobranca.inadimplentes(self.loja), [])
+
+    def test_marcado_sem_valor_usa_mensalidades_em_aberto(self):
+        from . import cobranca
+        hoje = timezone.localdate()
+        self.receber(self.irmaos[1], "180", cobranca.meses_antes(hoje, 1))
+        Irmao.objects.filter(pk=self.irmaos[1].pk).update(inadimplente_marcado=True)
+        item = cobranca.inadimplentes(self.loja)[0]
+        self.assertEqual((item["total"], item["marcado"]), (D("180"), True))
+        self.assertIn("1 lançamento em aberto", item["periodo"])

@@ -192,6 +192,12 @@ class Irmao(DaLoja):
         help_text="Para Filiado: o número da Loja que o GOB-SP mostra ao lado (ex.: “Filiado · nº 464” → 464).")
     grau_gob = models.CharField("grau no GOB-SP", max_length=2, choices=GRAUS_GOB, blank=True, editable=False)
     conferido_gob_em = models.DateField("conferido com o GOB-SP em", null=True, blank=True, editable=False)
+    inadimplente_marcado = models.BooleanField(
+        "marcado como inadimplente", default=False, editable=False,
+        help_text="Marcado pelo Tesoureiro em Cartas de inadimplência, mesmo sem 3 meses de atraso.")
+    inadimplencia_periodo = models.CharField("período em atraso (informado)", max_length=120, blank=True, editable=False)
+    inadimplencia_valor = models.DecimalField("valor do débito (informado)", max_digits=12, decimal_places=2,
+                                              null=True, blank=True, editable=False)
     cotizante = models.BooleanField("paga mensalidade nesta Loja", default=True,
                                     help_text="Desmarque para quem paga a mensalidade em outra Loja (filiado não cotizante).")
     mensalidade_individual = models.DecimalField(

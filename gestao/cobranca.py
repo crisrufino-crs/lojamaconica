@@ -66,31 +66,46 @@ def data_extenso(d):
     return f"{d.day} de {MESES[d.month - 1]} de {d.year}"
 
 
+def _periodo(lancs):
+    referencias = [l.competencia or l.vencimento for l in lancs]
+    inicio, fim = min(referencias), max(referencias)
+    periodo = _mes(inicio) if (inicio.year, inicio.month) == (fim.year, fim.month) else f"{_mes(inicio)} a {_mes(fim)}"
+    return periodo + f" ({len(lancs)} {'lançamento' if len(lancs) == 1 else 'lançamentos'} em aberto)"
+
+
 def inadimplentes(loja, hoje=None):
-    """Irmãos cotizantes do quadro com débito vencido há MESES_ATRASO meses ou mais."""
+    """Irmãos que recebem a carta:
+    - cotizantes do quadro com débito vencido há MESES_ATRASO meses ou mais (automático);
+    - e os que o Tesoureiro marcou como inadimplentes, com o que estiver vencido ou com o período/valor informados.
+    """
     hoje = hoje or timezone.localdate()
     limite = meses_antes(hoje, MESES_ATRASO)
     abertos = (Lancamento.objects.filter(loja=loja, tipo="R", status="aberto", irmao__isnull=False,
-                                         vencimento__lt=hoje, irmao__situacao__in=Irmao.NO_QUADRO,
-                                         irmao__cotizante=True)
+                                         vencimento__lt=hoje, irmao__situacao__in=Irmao.NO_QUADRO)
                .select_related("irmao").order_by("vencimento"))
     por_irmao = defaultdict(list)
     for lanc in abertos:
         por_irmao[lanc.irmao].append(lanc)
+    for irmao in Irmao.objects.filter(loja=loja, inadimplente_marcado=True):
+        por_irmao.setdefault(irmao, [])
     ultimas = {p["irmao"]: p["ultima"] for p in PranchaCobranca.objects.filter(loja=loja)
                .values("irmao").annotate(ultima=Max("enviada_em"))}
     lista = []
     for irmao, lancs in por_irmao.items():
-        if lancs[0].vencimento > limite:
-            continue  # atraso menor que 3 meses
-        referencias = [l.competencia or l.vencimento for l in lancs]
-        inicio, fim = min(referencias), max(referencias)
-        periodo = _mes(inicio) if (inicio.year, inicio.month) == (fim.year, fim.month) else f"{_mes(inicio)} a {_mes(fim)}"
-        periodo += f" ({len(lancs)} {'lançamento' if len(lancs) == 1 else 'lançamentos'} em aberto)"
+        marcado = irmao.inadimplente_marcado
+        if not marcado and (not irmao.cotizante or lancs[0].vencimento > limite):
+            continue  # atraso menor que 3 meses (ou não paga nesta Loja) e não foi marcado
+        if irmao.inadimplencia_valor is not None or not lancs:
+            periodo = irmao.inadimplencia_periodo or (_periodo(lancs) if lancs else "a informar")
+            total = irmao.inadimplencia_valor if irmao.inadimplencia_valor is not None else Decimal("0")
+        else:
+            periodo = irmao.inadimplencia_periodo or _periodo(lancs)
+            total = sum((l.valor for l in lancs), Decimal("0"))
         ultima = ultimas.get(irmao.pk)
         recente = bool(ultima and (timezone.now() - ultima).days < REENVIO_DIAS)
-        lista.append({"irmao": irmao, "lancamentos": lancs, "total": sum((l.valor for l in lancs), Decimal("0")),
-                      "periodo": periodo, "desde": lancs[0].vencimento, "ultima": ultima, "recente": recente})
+        lista.append({"irmao": irmao, "lancamentos": lancs, "total": total, "periodo": periodo,
+                      "desde": lancs[0].vencimento if lancs else None, "ultima": ultima, "recente": recente,
+                      "marcado": marcado})
     return sorted(lista, key=lambda d: d["irmao"].nome)
 
 

@@ -709,7 +709,7 @@ class AdministradorQueNuncaEntrou(TestCase):
         call_command("garantir_admin", stdout=StringIO())
         admin.refresh_from_db()
         self.assertTrue(admin.check_password("troquei-a-minha-senha-9"))  # já entrou: a instalação não mexe mais
-        self.assertContains(self.client.get(reverse("entrar")), "Versão 06/12/2026-A")
+        self.assertContains(self.client.get(reverse("entrar")), "Versão 06/12/2026-B")
 
 
 def importacao_colunas():
@@ -1595,6 +1595,8 @@ class CartasDeInadimplencia(Base):
         email = mail.outbox[0]
         self.assertEqual(email.to, ["i1@exemplo.com.br"])
         self.assertIn("Prancha nº 001/", email.subject)
+        self.assertNotIn("∴", email.subject + email.from_email)  # o iCloud recusa símbolos no remetente/assunto
+        self.assertEqual(email.alternatives[0][1], "text/html")
         self.assertIn("Ir∴ Irmão 3\nTesoureiro", email.body)
         self.assertContains(resposta, "carta(s) de inadimplência enviada(s)")
         prancha = PranchaCobranca.objects.get(loja=self.loja)

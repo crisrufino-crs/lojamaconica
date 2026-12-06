@@ -22,14 +22,14 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import boleto as boletos_servico
-from . import gob
+from . import cobranca, gob
 from . import importacao
 from . import importacao_financeira
 from . import servicos
 from .cadastros import INICIO_DO_MODULO
 from .forms import ImportarFinanceiroForm, EmailForm, MensalidadesForm, NovaLojaForm, PersonalizarForm, QuitarForm
 from .models import (PlanoConta, Ata, Boleto, CampoExtra, ContaBancaria, EmailEnviado, Emprestimo, Evento, Informativo,
-                     InscricaoPush, Irmao, Lancamento, Loja, LojaCoirma, Notificacao, Presenca, Remessa, Retorno, Sessao,
+                     InscricaoPush, Irmao, Lancamento, Loja, LojaCoirma, Notificacao, PranchaCobranca, Presenca, Remessa, Retorno, Sessao,
                      Usuario)
 from .permissoes import MODULOS, com_loja, exige, so_plataforma
 from .relatorios import RELATORIOS, FiltroForm
@@ -638,7 +638,34 @@ def emprestimo_devolver(request, pk):
 @com_loja
 def relatorios(request):
     grupos = [(MODULOS[m], [r for r in RELATORIOS.values() if r["modulo"] == m]) for m in request.user.modulos]
-    return render(request, "gestao/relatorios.html", {"grupos": grupos, "modulo": "relatorios"})
+    return render(request, "gestao/relatorios.html", {"grupos": grupos, "modulo": "relatorios",
+                                                      "editar_carta": request.user.pode("tesouraria")})
+
+
+@exige("tesouraria")
+def texto_inadimplencia(request):
+    """Relatórios › Texto da carta de inadimplência: a Loja ajusta o texto da Prancha do Art. 49."""
+    loja = request.loja
+    if request.method == "POST":
+        if request.POST.get("acao") == "padrao":
+            loja.texto_carta_inadimplencia = ""
+            messages.success(request, "Voltou para o texto padrão da carta.")
+        else:
+            texto = (request.POST.get("texto") or "").replace("\r\n", "\n").strip()
+            loja.texto_carta_inadimplencia = "" if texto == cobranca.TEXTO_PADRAO.strip() else texto
+            faltando = [c for c in ("[NOME DO IRMÃO]", "[VALOR]") if c not in texto]
+            messages.success(request, "Texto da carta salvo. As próximas cartas sairão com este texto.")
+            if faltando:
+                messages.error(request, "Atenção: o texto não tem " + " e ".join(faltando)
+                               + ". Sem isso a carta não mostra a quem se destina ou quanto é devido.")
+        loja.save(update_fields=["texto_carta_inadimplencia"])
+        return redirect("texto_inadimplencia")
+    exemplo = {"irmao": Irmao(nome="Fulano de Tal"), "periodo": "julho/2026 a novembro/2026 (5 lançamentos em aberto)",
+               "total": Decimal("750")}
+    previa = cobranca.montar_texto(loja, exemplo, 1, timezone.localdate().year, cobranca.nome_tesoureiro(loja, request.user))
+    return render(request, "gestao/texto_inadimplencia.html", {
+        "modulo": "relatorios", "texto": cobranca.texto_modelo(loja), "campos": cobranca.CAMPOS, "previa": previa,
+        "personalizado": bool(loja.texto_carta_inadimplencia.strip())})
 
 
 @com_loja
@@ -837,6 +864,56 @@ def arquivo(request, caminho):
     # Cada arquivo tem nome único e nunca muda: o navegador pode guardar por 30 dias (abre mais rápido).
     resposta["Cache-Control"] = "private, max-age=2592000, immutable"
     return resposta
+
+
+@exige("tesouraria")
+def cartas_inadimplencia(request):
+    """Prancha de notificação (Art. 49): Irmãos cotizantes com 3 meses ou mais de atraso. Só envia com o clique do Tesoureiro."""
+    loja = request.loja
+    itens = cobranca.inadimplentes(loja)
+    if request.method == "POST":
+        escolhidos = set(request.POST.getlist("irmaos"))
+        selecionados = [i for i in itens if str(i["irmao"].pk) in escolhidos]
+        if not selecionados:
+            messages.error(request, "Marque pelo menos um Irmão para enviar a carta.")
+        elif not request.POST.get("autorizo"):
+            messages.error(request, "Marque “Autorizo o envio” para confirmar como Tesoureiro.")
+        else:
+            r = cobranca.enviar(loja, selecionados, request.user)
+            if r["enviadas"]:
+                messages.success(request, f"{len(r['enviadas'])} carta(s) de inadimplência enviada(s) por e-mail: "
+                                 + ", ".join(f"{p} – {p.irmao.nome}" for p in r["enviadas"]) + ".")
+            if r["sem_email"]:
+                messages.error(request, "Sem e-mail cadastrado (imprima a carta e entregue): " + ", ".join(r["sem_email"]) + ".")
+            if r["falhas"]:
+                messages.error(request, "O serviço de e-mail recusou o envio para: " + ", ".join(r["falhas"])
+                               + ". Nada foi numerado para eles; tente de novo mais tarde.")
+            return redirect("cartas_inadimplencia")
+    enviadas = PranchaCobranca.objects.filter(loja=loja).select_related("irmao", "autorizada_por")[:50]
+    return render(request, "gestao/inadimplencia.html", {
+        "modulo": "tesouraria", "itens": itens, "enviadas": enviadas, "meses": cobranca.MESES_ATRASO,
+        "tesoureiro": cobranca.nome_tesoureiro(loja, request.user),
+        "total": sum((i["total"] for i in itens), 0)})
+
+
+@exige("tesouraria")
+def carta_previa(request, irmao_pk):
+    """Mostra como a carta vai sair (sem número), para conferir ou imprimir."""
+    item = next((i for i in cobranca.inadimplentes(request.loja) if i["irmao"].pk == irmao_pk), None)
+    if item is None:
+        messages.error(request, "Este Irmão não tem atraso de 3 meses ou mais.")
+        return redirect("cartas_inadimplencia")
+    texto = cobranca.montar_texto(request.loja, item, None, timezone.localdate().year,
+                                  cobranca.nome_tesoureiro(request.loja, request.user))
+    return render(request, "gestao/carta.html", {"modulo": "tesouraria", "texto": texto, "titulo": "Prévia da carta",
+                                                 "irmao": item["irmao"], "previa": True})
+
+
+@exige("tesouraria")
+def carta_enviada(request, pk):
+    prancha = get_object_or_404(PranchaCobranca, loja=request.loja, pk=pk)
+    return render(request, "gestao/carta.html", {"modulo": "tesouraria", "texto": prancha.texto, "titulo": str(prancha),
+                                                 "irmao": prancha.irmao, "prancha": prancha})
 
 
 @exige("tesouraria")

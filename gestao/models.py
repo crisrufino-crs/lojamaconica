@@ -44,6 +44,9 @@ class Loja(models.Model):
     potencia = models.CharField("potência / obediência", max_length=120, blank=True)
     rito = models.CharField("rito", max_length=80, blank=True)
     oriente = models.CharField("oriente (cidade)", max_length=80, blank=True)
+    texto_carta_inadimplencia = models.TextField(
+        "texto da carta de inadimplência", blank=True,
+        help_text="Vazio = texto padrão (Prancha do Art. 49). Editado em Relatórios › Texto da carta de inadimplência.")
     uf = models.CharField("UF", max_length=2, choices=UFS, blank=True)
     fundacao = models.DateField("data de fundação", null=True, blank=True)
     cnpj = models.CharField("CNPJ", max_length=18, blank=True)
@@ -463,6 +466,29 @@ class Lancamento(DaLoja):
     @property
     def vencido(self):
         return self.status == "aberto" and self.vencimento < timezone.localdate()
+
+
+class PranchaCobranca(DaLoja):
+    """Prancha do Tesoureiro (Art. 49 do Regulamento Geral) enviada ao Irmão cotizante com 3 meses ou mais de atraso."""
+    numero = models.PositiveIntegerField("prancha nº")
+    ano = models.PositiveSmallIntegerField()
+    irmao = models.ForeignKey(Irmao, models.PROTECT, related_name="pranchas_cobranca", verbose_name="Irmão")
+    periodo = models.CharField("período em atraso", max_length=120)
+    valor = models.DecimalField("valor total do débito", max_digits=12, decimal_places=2)
+    email = models.EmailField("enviada para", blank=True)
+    texto = models.TextField()
+    autorizada_por = models.ForeignKey(Usuario, models.SET_NULL, null=True, blank=True, related_name="+",
+                                       verbose_name="autorizada por")
+    enviada_em = models.DateTimeField("enviada em", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-enviada_em"]
+        verbose_name = "prancha de cobrança"
+        verbose_name_plural = "pranchas de cobrança"
+        constraints = [models.UniqueConstraint(fields=["loja", "ano", "numero"], name="prancha_cobranca_numero_unico")]
+
+    def __str__(self):
+        return f"Prancha nº {self.numero:03d}/{self.ano}"
 
 
 class Transferencia(DaLoja):

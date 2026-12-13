@@ -65,53 +65,67 @@ PADRAO = {
 - Designar o Irmão responsável pela instrução do Aprendiz.
 - Acompanhar a frequência e as instruções até a Elevação.
 """,
-    "elevacao": """## 1. Interstício e frequência
-- Conferir se o Aprendiz cumpriu o interstício previsto na legislação do GOB.
-- Conferir a frequência dele nas sessões (Minha área › Frequência / relatório de presenças).
+    "elevacao": """## 1. Requisitos cumpridos (RGF, art. 35)
+- Tempo mínimo: 12 meses frequentando Lojas do GOB.
+- Frequência de pelo menos 50% das sessões ordinárias da própria Loja.
+- Sessões de instrução do grau concluídas (o artigo não fixa número).
+- Redução do interstício só com autorização do Grão-Mestre Geral (Constituição do GOB, art. 77, XIV).
 
-## 2. Instrução e avaliação
-- Confirmar com o instrutor e com o 2º Vigilante que as instruções foram concluídas.
-- Receber o trabalho (peça de arquitetura) exigido pela Loja, se houver.
+## 2. Pedido do instrutor
+- O responsável pela instrução maçônica do Aprendiz pede o exame do obreiro.
 
-## 3. Proposta e aprovação
-- O 2º Vigilante propõe a Elevação em sessão.
-- A Loja aprova conforme o Regulamento e a Secretaria registra em ata.
+## 3. Trabalho escrito
+- O Aprendiz apresenta trabalho escrito sobre a doutrina do grau.
+- A Comissão de Admissão e Graus analisa o trabalho.
 
-## 4. Taxas e comunicação
-- A Tesouraria lança e recebe as taxas de Elevação.
-- Comunicar ao GOB, quando exigido, e aguardar a autorização.
+## 4. Exame em Loja
+- A Loja aplica o questionário sobre o grau e faz as arguições orais.
 
-## 5. Sessão de Elevação
-- Marcar a data na Agenda e convocar os Irmãos.
+## 5. Votação
+- O obreiro cobre o Templo e a Loja vota em sessão de Companheiro.
+- Aprovado pela maioria dos presentes: segue para a cerimônia.
+- Reprovado: novo pedido só após 2 meses e mais de 3 sessões de instrução.
+
+## 6. Cerimônia em Sessão Magna
+- Marcar a data na Agenda, em outra sessão, e convocar os Irmãos (RGF, art. 37).
 - Realizar a cerimônia conforme o Ritual oficial do Rito adotado pela Loja.
+- A Loja pode conferir o grau a Maçom de outra Loja do mesmo Rito, se esta pedir (art. 39).
 
-## 6. Registro
+## 7. Comunicação e registro
+- Enviar ao Grande Oriente o Comunicado de Colação de Grau, assinado pelo Venerável Mestre e pelo Secretário, com CIM (não precisa de Placet).
 - Lançar a Elevação em Secretaria › Controle de graus (o grau do Irmão é atualizado sozinho).
-- Registrar a sessão em ata e comunicar ao GOB.
+- Registrar a sessão em ata.
 """,
-    "exaltacao": """## 1. Interstício e frequência
-- Conferir se o Companheiro cumpriu o interstício previsto na legislação do GOB.
-- Conferir a frequência dele nas sessões.
+    "exaltacao": """## 1. Requisitos cumpridos (RGF, art. 36)
+- Tempo mínimo: 6 meses frequentando Lojas do GOB.
+- Frequência de pelo menos 50% das sessões ordinárias da própria Loja.
+- No mínimo 4 sessões de instrução do grau (cada Loja faz pelo menos 2 sessões de instrução de Mestre por ano, art. 38).
+- Redução do interstício só com autorização do Grão-Mestre Geral (Constituição do GOB, art. 77, XIV).
 
-## 2. Instrução e avaliação
-- Confirmar com o instrutor e com o 1º Vigilante que as instruções foram concluídas.
-- Receber o trabalho (peça de arquitetura) exigido pela Loja, se houver.
+## 2. Pedido do instrutor
+- O responsável pela instrução maçônica do Companheiro pede o exame do obreiro.
 
-## 3. Proposta e aprovação
-- O 1º Vigilante propõe a Exaltação em sessão.
-- A Loja aprova conforme o Regulamento e a Secretaria registra em ata.
+## 3. Trabalho escrito
+- O Companheiro apresenta trabalho escrito sobre a doutrina do grau.
+- A Comissão de Admissão e Graus analisa o trabalho.
 
-## 4. Taxas e comunicação
-- A Tesouraria lança e recebe as taxas de Exaltação.
-- Comunicar ao GOB e aguardar a autorização.
+## 4. Exame em Loja
+- A Loja aplica o questionário sobre o grau e faz as arguições orais.
 
-## 5. Sessão de Exaltação
-- Marcar a data na Agenda e convocar os Irmãos.
+## 5. Votação
+- O obreiro cobre o Templo e a Loja vota em sessão de Mestre.
+- Aprovado pela maioria dos presentes: segue para a cerimônia.
+- Reprovado: novo pedido só após 2 meses e mais de 3 sessões de instrução.
+
+## 6. Cerimônia em Sessão Magna
+- Marcar a data na Agenda, em outra sessão, e convocar os Irmãos (RGF, art. 37).
 - Realizar a cerimônia conforme o Ritual oficial do Rito adotado pela Loja.
+- A Loja pode conferir o grau a Maçom de outra Loja do mesmo Rito, se esta pedir (art. 39).
 
-## 6. Registro
+## 7. Comunicação e registro
+- Enviar ao Grande Oriente o Comunicado de Colação de Grau, assinado pelo Venerável Mestre e pelo Secretário, com CIM (não precisa de Placet).
 - Lançar a Exaltação em Secretaria › Controle de graus (o grau do Irmão é atualizado sozinho).
-- Registrar a sessão em ata, comunicar ao GOB e acompanhar a emissão da nova documentação.
+- Registrar a sessão em ata.
 """,
 }
 

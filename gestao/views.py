@@ -22,7 +22,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import boleto as boletos_servico
-from . import cobranca, gob
+from . import cobranca, gob, roteiros
 from . import importacao
 from . import importacao_financeira
 from . import servicos
@@ -309,6 +309,25 @@ def conferir_gob(request):
         "modulo": "secretaria", "conferencia": guardada and guardada["conferencia"],
         "arquivo_nome": guardada and guardada.get("arquivo"), "salva": salva, "etapa": 3 if salva else 2})
 
+
+@exige("secretaria")
+def roteiro(request, tipo):
+    """Secretaria › Iniciação / Elevação / Exaltação: roteiro de cada cerimônia, editável pela Loja."""
+    loja, info = request.loja, roteiros.TIPOS[tipo]
+    if request.method == "POST":
+        if request.POST.get("acao") == "padrao":
+            setattr(loja, info["campo"], "")
+            messages.success(request, f"Voltou para o roteiro padrão de {info['titulo']}.")
+        else:
+            texto = (request.POST.get("texto") or "").replace("\r\n", "\n").strip()
+            setattr(loja, info["campo"], "" if texto == roteiros.PADRAO[tipo].strip() else texto)
+            messages.success(request, f"Roteiro de {info['titulo']} salvo.")
+        loja.save(update_fields=[info["campo"]])
+        return redirect(f"roteiro_{tipo}")
+    texto = roteiros.texto(loja, tipo)
+    return render(request, "gestao/roteiro.html", {
+        "modulo": "secretaria", "tipo": tipo, "info": info, "texto": texto, "etapas": roteiros.etapas(texto),
+        "personalizado": bool((getattr(loja, info["campo"]) or "").strip()), "editar": request.GET.get("editar") == "1"})
 
 @exige("secretaria")
 def importar_modelo(request):

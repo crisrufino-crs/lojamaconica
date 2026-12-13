@@ -47,6 +47,9 @@ class Loja(models.Model):
     texto_carta_inadimplencia = models.TextField(
         "texto da carta de inadimplência", blank=True,
         help_text="Vazio = texto padrão (Prancha do Art. 49). Editado em Relatórios › Texto da carta de inadimplência.")
+    roteiro_iniciacao = models.TextField("roteiro de Iniciação", blank=True, help_text="Vazio = roteiro padrão.")
+    roteiro_elevacao = models.TextField("roteiro de Elevação", blank=True, help_text="Vazio = roteiro padrão.")
+    roteiro_exaltacao = models.TextField("roteiro de Exaltação", blank=True, help_text="Vazio = roteiro padrão.")
     uf = models.CharField("UF", max_length=2, choices=UFS, blank=True)
     fundacao = models.DateField("data de fundação", null=True, blank=True)
     cnpj = models.CharField("CNPJ", max_length=18, blank=True)

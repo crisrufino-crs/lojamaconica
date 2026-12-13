@@ -709,7 +709,7 @@ class AdministradorQueNuncaEntrou(TestCase):
         call_command("garantir_admin", stdout=StringIO())
         admin.refresh_from_db()
         self.assertTrue(admin.check_password("troquei-a-minha-senha-9"))  # já entrou: a instalação não mexe mais
-        self.assertContains(self.client.get(reverse("entrar")), "Versão 06/12/2026-C")
+        self.assertContains(self.client.get(reverse("entrar")), "Versão 13/12/2026-A")
 
 
 def importacao_colunas():
@@ -1663,3 +1663,26 @@ class MarcarInadimplente(Base):
         item = cobranca.inadimplentes(self.loja)[0]
         self.assertEqual((item["total"], item["marcado"]), (D("180"), True))
         self.assertIn("1 lançamento em aberto", item["periodo"])
+
+
+class RoteirosDaSecretaria(Base):
+    """Secretaria › Iniciação / Elevação / Exaltação: mapa e roteiro editável."""
+
+    def test_paginas_mapa_e_edicao(self):
+        self.entrar(self.secretario)
+        for tipo, titulo in (("iniciacao", "Iniciação"), ("elevacao", "Elevação"), ("exaltacao", "Exaltação")):
+            pagina = self.client.get(reverse(f"roteiro_{tipo}"))
+            self.assertContains(pagina, f"Mapa da {titulo}")
+            self.assertContains(pagina, 'class="mapa"')
+        url = reverse("roteiro_iniciacao")
+        self.client.post(url, {"acao": "salvar", "texto": "## 1. Proposta\n- Receber a proposta\n## 2. Sessão\n- Iniciar"})
+        pagina = self.client.get(url)
+        self.assertContains(pagina, "Esta Loja usa um roteiro próprio")
+        self.assertContains(pagina, "Receber a proposta")
+        self.client.post(url, {"acao": "padrao"})
+        self.loja.refresh_from_db()
+        self.assertEqual(self.loja.roteiro_iniciacao, "")
+
+    def test_so_secretaria(self):
+        self.entrar(self.tesoureiro)
+        self.assertIn(self.client.get(reverse("roteiro_elevacao")).status_code, (302, 403))

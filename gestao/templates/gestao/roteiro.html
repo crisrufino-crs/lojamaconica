@@ -1,0 +1,45 @@
+{% extends "gestao/base.html" %}
+{% block titulo %}{{ info.titulo }}{% endblock %}
+{% block conteudo %}
+<style>
+.mapa{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:28px 32px;counter-reset:etapa}
+.mapa li{position:relative;background:var(--card);border:1px solid var(--borda);border-top:4px solid var(--primaria);border-radius:12px;padding:14px 16px;min-height:88px;display:flex;flex-direction:column;gap:6px}
+.mapa li .n{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--primaria);color:var(--sobre-primaria);font-weight:700;font-size:14px}
+.mapa li b{font-size:14px;line-height:1.3}
+.mapa li:not(:last-child)::after{content:"";position:absolute;right:-26px;top:50%;width:20px;height:2px;background:var(--primaria)}
+.mapa li:not(:last-child)::before{content:"";position:absolute;right:-28px;top:calc(50% - 5px);border:6px solid transparent;border-left:8px solid var(--primaria);border-right:0}
+.mapa li:nth-child(5n)::after,.mapa li:nth-child(5n)::before{display:none}
+.mapa-inicio,.mapa-fim{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--suave);font-size:13px;margin:0 0 14px}
+.mapa-fim{margin:14px 0 0}
+.mapa-inicio::before,.mapa-fim::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--sucesso)}
+.etapas-detalhe{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.etapas-detalhe h3{margin:0 0 8px;font-size:16px}
+.etapas-detalhe ul{margin:0;padding-left:20px;line-height:1.55}
+.roteiro-edicao textarea{width:100%;min-height:560px;font:14px/1.55 ui-monospace,Menlo,monospace}
+@media (max-width:1100px){.mapa{grid-template-columns:repeat(3,minmax(0,1fr))}.mapa li:nth-child(5n)::after,.mapa li:nth-child(5n)::before{display:block}.mapa li:nth-child(3n)::after,.mapa li:nth-child(3n)::before{display:none}}
+@media (max-width:700px){.mapa{grid-template-columns:1fr;gap:26px}.mapa li::after{right:auto!important;left:50%;top:auto!important;bottom:-22px;width:2px!important;height:18px!important;display:block!important}.mapa li::before{right:auto!important;left:calc(50% - 5px);top:auto!important;bottom:-28px;border:6px solid transparent!important;border-top:8px solid var(--primaria)!important;display:block!important}.mapa li:last-child::after,.mapa li:last-child::before{display:none!important}.etapas-detalhe{grid-template-columns:1fr}}
+@media print{.cabecalho .acoes,.abas,.submenu,header,nav,footer{display:none!important}.card{box-shadow:none}}
+</style>
+<div class="cabecalho"><div><h1>Roteiro de {{ info.titulo }}</h1>
+  <p class="suave">Passo a passo administrativo da {{ info.titulo }}, {{ info.resumo }}. {% if personalizado %}<b>Esta Loja usa um roteiro próprio.</b>{% else %}Este é o roteiro padrão; a Loja pode ajustá-lo.{% endif %} A cerimônia em si segue o Ritual oficial do Rito adotado pela Loja.</p></div>
+  <div class="acoes">{% if editar %}<a class="botao claro" href="{% url 'roteiro_'|add:tipo %}">Voltar ao mapa</a>{% else %}<button class="botao claro" onclick="window.print()">Imprimir</button><a class="botao" href="?editar=1">Editar roteiro</a>{% endif %}</div></div>
+
+{% if editar %}
+<form method="post" class="card roteiro-edicao">{% csrf_token %}
+  <h2>Editar o roteiro</h2>
+  <p class="ajuda">Cada etapa começa com <b>## número. Título</b> (ex.: <code>## 3. Sindicância</code>). As linhas de baixo, começando com <b>-</b>, são as tarefas da etapa. O mapa é montado sozinho a partir das etapas.</p>
+  <textarea name="texto" aria-label="Roteiro">{{ texto }}</textarea>
+  <div class="rodape-form"><button class="botao" name="acao" value="salvar">Salvar roteiro</button>
+    {% if personalizado %}<button class="botao claro" name="acao" value="padrao">Voltar ao roteiro padrão</button>{% endif %}</div>
+</form>
+{% else %}
+<section class="card"><h2>Mapa da {{ info.titulo }}</h2>
+  <p class="mapa-inicio">Início</p>
+  <ol class="mapa">{% for e in etapas %}<li><span class="n">{{ e.numero|default:forloop.counter }}</span><b>{{ e.titulo }}</b></li>{% endfor %}</ol>
+  <p class="mapa-fim">{% if tipo == "iniciacao" %}Aprendiz registrado{% elif tipo == "elevacao" %}Companheiro registrado{% else %}Mestre registrado{% endif %}</p>
+</section>
+<div class="etapas-detalhe">{% for e in etapas %}
+  <section class="card"><h3>{{ e.numero|default:forloop.counter }}. {{ e.titulo }}</h3><ul>{% for item in e.itens %}<li>{{ item }}</li>{% endfor %}</ul></section>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

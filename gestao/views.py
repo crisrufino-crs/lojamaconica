@@ -22,13 +22,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import boleto as boletos_servico
-from . import cobranca, gob, roteiros
+from . import cobranca, formulario_gob, gob, roteiros
 from . import importacao
 from . import importacao_financeira
 from . import servicos
 from .cadastros import INICIO_DO_MODULO
 from .forms import ImportarFinanceiroForm, EmailForm, MensalidadesForm, NovaLojaForm, PersonalizarForm, QuitarForm
-from .models import (PlanoConta, Ata, Boleto, CampoExtra, ContaBancaria, EmailEnviado, Emprestimo, Evento, Informativo,
+from .models import (PlanoConta, Ata, Boleto, CampoExtra, Candidato, ContaBancaria, EmailEnviado, Emprestimo, Evento, Informativo,
                      InscricaoPush, Irmao, Lancamento, Loja, LojaCoirma, Notificacao, PranchaCobranca, Presenca, Remessa, Retorno, Sessao,
                      Usuario)
 from .permissoes import MODULOS, com_loja, exige, so_plataforma
@@ -327,7 +327,139 @@ def roteiro(request, tipo):
     texto = roteiros.texto(loja, tipo)
     return render(request, "gestao/roteiro.html", {
         "modulo": "secretaria", "tipo": tipo, "info": info, "texto": texto, "etapas": roteiros.etapas(texto),
-        "personalizado": bool((getattr(loja, info["campo"]) or "").strip()), "editar": request.GET.get("editar") == "1"})
+        "personalizado": bool((getattr(loja, info["campo"]) or "").strip()), "editar": request.GET.get("editar") == "1",
+        "candidatos": Candidato.objects.filter(loja=loja).exclude(situacao="arquivado") if tipo == "iniciacao" else None,
+        "modelos_ok": all(_modelos_gob(loja).values()) or formulario_gob.PASTA.joinpath("indicacao_pag1e2.docx").exists()})
+
+
+def _modelos_gob(loja):
+    """Modelos Word do GOB enviados pela Loja (bytes), para preencher os formulários do SGS."""
+    modelos = {}
+    for qual, campo in (("indicacao", loja.modelo_indicacao), ("sindicancia", loja.modelo_sindicancia)):
+        modelos[qual] = None
+        if campo:
+            try:
+                with campo.open("rb") as f:
+                    modelos[qual] = f.read()
+            except Exception:
+                pass
+    return modelos
+
+
+@exige("secretaria")
+@require_POST
+def modelos_gob(request):
+    """Recebe os arquivos Word do GOB (Indicação págs. 1 e 2 e Sindicância pág. 3) e guarda na Loja."""
+    from django.core.files.base import ContentFile
+    loja, guardados = request.loja, []
+    for arquivo in request.FILES.getlist("modelos"):
+        dados = arquivo.read()
+        qual = formulario_gob.tipo_de_modelo(dados) if dados[:2] == b"PK" else None
+        if not qual:
+            messages.error(request, f"“{arquivo.name}” não parece um formulário Word do GOB (Indicação ou Sindicância).")
+            continue
+        campo = loja.modelo_indicacao if qual == "indicacao" else loja.modelo_sindicancia
+        campo.save(f"{qual}_{loja.pk}.docx", ContentFile(dados), save=False)
+        guardados.append("Indicação de Candidato" if qual == "indicacao" else "Sindicância")
+    if guardados:
+        loja.save(update_fields=["modelo_indicacao", "modelo_sindicancia"])
+        messages.success(request, "Modelo(s) do GOB guardado(s): " + ", ".join(guardados) + ".")
+    return redirect("roteiro_iniciacao")
+
+
+@exige("secretaria")
+@require_POST
+def candidato_novo(request):
+    """Cadastra o indicado digitando os dados (sem importar arquivo)."""
+    nome = (request.POST.get("nome") or "").strip()
+    if not nome:
+        messages.error(request, "Digite o nome do indicado.")
+        return redirect("roteiro_iniciacao")
+    loja = request.loja
+    dados = {chave: "" for chave, _ in formulario_gob.CAMPOS}
+    dados.update(nome=nome[:150], loja=loja.nome, loja_numero=str(loja.numero or ""))
+    candidato = Candidato.objects.create(loja=loja, nome=nome[:150], dados=dados, criado_por=request.user)
+    messages.success(request, f"Indicado {candidato.nome} cadastrado. Preencha os dados da proposta abaixo e salve.")
+    return redirect("candidato", pk=candidato.pk)
+
+
+@exige("secretaria")
+@require_POST
+def candidato_importar(request):
+    """Recebe a Proposta/Indicação do candidato (PDF ou Word do GOB) e lê os dados."""
+    arquivo = request.FILES.get("arquivo")
+    if not arquivo:
+        messages.error(request, "Escolha o arquivo da proposta do candidato.")
+        return redirect("roteiro_iniciacao")
+    try:
+        dados = formulario_gob.ler(arquivo)
+    except formulario_gob.ErroFormulario as erro:
+        messages.error(request, str(erro))
+        return redirect("roteiro_iniciacao")
+    loja = request.loja
+    dados["loja"] = dados.get("loja") or loja.nome
+    dados["loja_numero"] = dados.get("loja_numero") or str(loja.numero or "")
+    candidato = Candidato.objects.create(
+        loja=loja, nome=(dados.get("nome") or dados.get("nome_pag2") or "Candidato sem nome")[:150],
+        cpf=dados.get("cpf", "")[:20], dados=dados, arquivo_nome=arquivo.name[:150], criado_por=request.user)
+    vazios = sum(1 for chave, _ in formulario_gob.CAMPOS if not dados.get(chave))
+    messages.success(request, f"Proposta de {candidato.nome} importada. Confira os dados abaixo"
+                     + (f" ({vazios} campos ficaram em branco no formulário)." if vazios else "."))
+    return redirect("candidato", pk=candidato.pk)
+
+
+@exige("secretaria")
+def candidato(request, pk):
+    """Conferência e correção dos dados do candidato; daqui saem os formulários para o SGS."""
+    obj = get_object_or_404(Candidato, loja=request.loja, pk=pk)
+    if request.method == "POST":
+        if request.POST.get("acao") == "excluir":
+            nome = obj.nome
+            obj.delete()
+            messages.success(request, f"Candidato {nome} excluído.")
+            return redirect("roteiro_iniciacao")
+        dados = dict(obj.dados)
+        for chave, _ in formulario_gob.CAMPOS:
+            dados[chave] = (request.POST.get(chave) or "").strip()
+        for chave, *_r in formulario_gob.QUADROS:
+            dados[chave] = request.POST.get(chave) or ""
+        obj.dados, obj.nome = dados, (dados.get("nome") or obj.nome)[:150]
+        obj.cpf = dados.get("cpf", "")[:20]
+        if request.POST.get("situacao") in dict(Candidato.SITUACOES):
+            obj.situacao = request.POST["situacao"]
+        obj.save()
+        messages.success(request, "Dados do candidato salvos.")
+        return redirect("candidato", pk=obj.pk)
+    rotulo = dict(formulario_gob.CAMPOS)
+    grupos = [(titulo, [(c, rotulo[c], obj.dados.get(c, ""), c in formulario_gob.LONGOS) for c in chaves])
+              for titulo, chaves in formulario_gob.GRUPOS]
+    quadros = [(c, pergunta, um, dois, obj.dados.get(c, "")) for c, pergunta, um, dois in formulario_gob.QUADROS]
+    return render(request, "gestao/candidato.html", {"modulo": "secretaria", "c": obj, "grupos": grupos,
+                                                     "quadros": quadros, "situacoes": Candidato.SITUACOES})
+
+
+@exige("secretaria")
+def candidato_sgs(request, pk):
+    """Baixa os formulários do GOB preenchidos (Indicação págs. 1 e 2 + 3 fichas de Sindicância) para o SGS."""
+    obj = get_object_or_404(Candidato, loja=request.loja, pk=pk)
+    qual = request.GET.get("arquivo")
+    nome = formulario_gob.nome_arquivo(obj.nome)
+    modelos, word = _modelos_gob(request.loja), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    try:
+        if qual == "proposta":
+            conteudo, arquivo, tipo = formulario_gob.proposta_docx(obj.dados, modelos), \
+                f"Indicacao de Candidato - {nome}.docx", word
+        elif qual == "sindicancia":
+            conteudo, arquivo, tipo = formulario_gob.sindicancia_docx(obj.dados, modelos), f"Sindicancia - {nome}.docx", word
+        else:
+            conteudo, arquivo, tipo = formulario_gob.pacote_sgs(obj.dados, modelos=modelos), \
+                f"Formularios SGS - {nome}.zip", "application/zip"
+    except formulario_gob.ErroFormulario as erro:
+        messages.error(request, str(erro))
+        return redirect("candidato", pk=obj.pk)
+    resposta = HttpResponse(conteudo, content_type=tipo)
+    resposta["Content-Disposition"] = f'attachment; filename="{arquivo}"'
+    return resposta
 
 @exige("secretaria")
 def importar_modelo(request):

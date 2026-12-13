@@ -709,7 +709,7 @@ class AdministradorQueNuncaEntrou(TestCase):
         call_command("garantir_admin", stdout=StringIO())
         admin.refresh_from_db()
         self.assertTrue(admin.check_password("troquei-a-minha-senha-9"))  # já entrou: a instalação não mexe mais
-        self.assertContains(self.client.get(reverse("entrar")), "Versão 13/12/2026-A")
+        self.assertContains(self.client.get(reverse("entrar")), "Versão 13/12/2026-B")
 
 
 def importacao_colunas():

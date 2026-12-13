@@ -1,0 +1,51 @@
+{% extends "gestao/base.html" %}
+{% block titulo %}Candidato – {{ c.nome }}{% endblock %}
+{% block conteudo %}
+<style>
+.cand-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
+.cand-grade .largo{grid-column:1/-1}
+.quadros{display:grid;gap:8px}
+.quadros .q{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--borda)}
+.quadros .q label{display:inline-flex;gap:6px;align-items:center;margin-left:12px;white-space:nowrap}
+.sgs{border-top:4px solid var(--primaria)}
+@media (max-width:900px){.cand-grade{grid-template-columns:1fr}.quadros .q{grid-template-columns:1fr}}
+</style>
+<div class="cabecalho"><div><h1>{{ c.nome }}</h1>
+  <p class="suave">Candidato à Iniciação · importado em {{ c.criado_em|date:"d/m/Y H:i" }}{% if c.arquivo_nome %} de “{{ c.arquivo_nome }}”{% endif %}. Confira os dados lidos da proposta e corrija o que for preciso antes de gerar os formulários.</p></div>
+  <div class="acoes"><a class="botao claro" href="{% url 'roteiro_iniciacao' %}">Voltar à Iniciação</a></div></div>
+
+<section class="card sgs"><h2>Formulários para o SGS</h2>
+  <p class="ajuda">Saem no modelo oficial do GOB, já preenchidos com os dados abaixo (salve antes de baixar se tiver corrigido algo). Abra no Word, confira, salve em PDF se o SGS pedir e anexe os documentos exigidos (identidade, CPF, foto 3x4 e certidões).</p>
+  <div class="rodape-form" style="flex-wrap:wrap">
+    <a class="botao" href="{% url 'candidato_sgs' c.pk %}">Baixar todos (ZIP)</a>
+    <a class="botao claro" href="{% url 'candidato_sgs' c.pk %}?arquivo=proposta">Indicação de Candidato (págs. 1 e 2)</a>
+    <a class="botao claro" href="{% url 'candidato_sgs' c.pk %}?arquivo=sindicancia">Ficha de Sindicância (pág. 3)</a>
+  </div>
+</section>
+
+<form method="post">{% csrf_token %}
+  <section class="card"><h2>Situação</h2>
+    <div class="campo" style="max-width:320px"><label for="situacao">Etapa do processo</label>
+      <select id="situacao" name="situacao">{% for v, t in situacoes %}<option value="{{ v }}"{% if v == c.situacao %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+  </section>
+  {% for titulo, campos in grupos %}
+  <section class="card"><h2>{{ titulo }}</h2>
+    <div class="cand-grade">{% for chave, rotulo, valor, longo in campos %}
+      <div class="campo{% if longo %} largo{% endif %}"><label for="f-{{ chave }}">{{ rotulo }}</label>
+        {% if longo %}<textarea id="f-{{ chave }}" name="{{ chave }}" rows="3">{{ valor }}</textarea>{% else %}<input type="text" id="f-{{ chave }}" name="{{ chave }}" value="{{ valor }}">{% endif %}</div>{% endfor %}
+    </div>
+  </section>{% endfor %}
+  <section class="card"><h2>Perguntas (Sim / Não)</h2>
+    <div class="quadros">{% for chave, pergunta, um, dois, valor in quadros %}
+      <div class="q"><span>{{ pergunta }}</span><span>
+        <label><input type="radio" name="{{ chave }}" value="{{ um }}"{% if valor == um %} checked{% endif %}> {{ um }}</label>
+        <label><input type="radio" name="{{ chave }}" value="{{ dois }}"{% if valor == dois %} checked{% endif %}> {{ dois }}</label>
+        <label><input type="radio" name="{{ chave }}" value=""{% if not valor %} checked{% endif %}> em branco</label></span></div>{% endfor %}
+    </div>
+  </section>
+  <div class="rodape-form"><button class="botao" name="acao" value="salvar">Salvar dados</button></div>
+</form>
+<form method="post" style="margin-top:24px" onsubmit="return confirm('Excluir este candidato e os dados da proposta? Isso não tem volta.');">{% csrf_token %}
+  <button class="botao claro" name="acao" value="excluir">Excluir candidato</button>
+</form>
+{% endblock %}

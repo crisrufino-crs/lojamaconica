@@ -15,6 +15,8 @@
 .etapas-detalhe{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .etapas-detalhe h3{margin:0 0 8px;font-size:16px}
 .etapas-detalhe ul{margin:0;padding-left:20px;line-height:1.55}
+.indicado-opcoes{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px}.modelos-gob{margin-top:16px;padding:14px 16px;border:1px dashed var(--borda);border-radius:12px}.modelos-gob p{margin:0 0 10px}@media (max-width:900px){.indicado-opcoes{grid-template-columns:1fr}}
+.importar-candidato{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}@media (max-width:700px){.importar-candidato{grid-template-columns:1fr}}
 .roteiro-edicao textarea{width:100%;min-height:560px;font:14px/1.55 ui-monospace,Menlo,monospace}
 @media (max-width:1100px){.mapa{grid-template-columns:repeat(3,minmax(0,1fr))}.mapa li:nth-child(5n)::after,.mapa li:nth-child(5n)::before{display:block}.mapa li:nth-child(3n)::after,.mapa li:nth-child(3n)::before{display:none}}
 @media (max-width:700px){.mapa{grid-template-columns:1fr;gap:26px}.mapa li::after{right:auto!important;left:50%;top:auto!important;bottom:-22px;width:2px!important;height:18px!important;display:block!important}.mapa li::before{right:auto!important;left:calc(50% - 5px);top:auto!important;bottom:-28px;border:6px solid transparent!important;border-top:8px solid var(--primaria)!important;display:block!important}.mapa li:last-child::after,.mapa li:last-child::before{display:none!important}.etapas-detalhe{grid-template-columns:1fr}}
@@ -33,6 +35,33 @@
     {% if personalizado %}<button class="botao claro" name="acao" value="padrao">Voltar ao roteiro padrão</button>{% endif %}</div>
 </form>
 {% else %}
+{% if candidatos is not None %}
+<section class="card"><h2>Indicados à Iniciação</h2>
+  <p class="ajuda">Cadastre o indicado de um dos dois jeitos: <b>importe</b> a Proposta/Indicação de Candidato do GOB já preenchida (PDF ou Word) para o sistema ler os dados, ou <b>preencha</b> os dados aqui mesmo. Depois é só conferir, acompanhar a situação do processo e baixar os formulários do GOB preenchidos para enviar ao SGS.</p>
+  <div class="indicado-opcoes">
+    <form method="post" action="{% url 'candidato_importar' %}" enctype="multipart/form-data" class="importar-candidato">{% csrf_token %}
+      <div class="campo"><label for="arq-candidato">Importar a proposta (PDF ou Word)</label>
+        <input type="file" id="arq-candidato" name="arquivo" accept=".pdf,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required></div>
+      <button class="botao">Importar proposta</button>
+    </form>
+    <form method="post" action="{% url 'candidato_novo' %}" class="importar-candidato">{% csrf_token %}
+      <div class="campo"><label for="nome-indicado">Ou preencher: nome do indicado</label>
+        <input type="text" id="nome-indicado" name="nome" maxlength="150" required placeholder="Nome completo"></div>
+      <button class="botao claro">Preencher os dados</button>
+    </form>
+  </div>
+  {% if not modelos_ok %}<form method="post" action="{% url 'modelos_gob' %}" enctype="multipart/form-data" class="modelos-gob">{% csrf_token %}
+    <p><b>Falta um passo, só uma vez:</b> envie os formulários Word do GOB (Indicação de Candidato págs. 1 e 2 e Sindicância pág. 3). O sistema usa esses arquivos como modelo para gerar os formulários preenchidos.</p>
+    <div class="importar-candidato"><div class="campo"><label for="modelos">Arquivos Word do GOB (pode escolher os dois juntos)</label>
+      <input type="file" id="modelos" name="modelos" accept=".docx" multiple required></div>
+      <button class="botao">Enviar modelos</button></div>
+  </form>{% endif %}
+  {% if candidatos %}<div class="rolagem" style="margin-top:16px"><table><thead><tr><th>Indicado</th><th>CPF</th><th>Situação</th><th>Importado em</th><th class="acoes"></th></tr></thead><tbody>
+  {% for c in candidatos %}<tr><td><b>{{ c.nome }}</b></td><td>{{ c.cpf|default:"—" }}</td><td>{{ c.get_situacao_display }}</td><td>{{ c.criado_em|date:"d/m/Y" }}</td>
+    <td class="acoes"><a href="{% url 'candidato' c.pk %}">Conferir dados</a> · <a href="{% url 'candidato_sgs' c.pk %}">Formulários SGS</a></td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+</section>
+{% endif %}
 <section class="card"><h2>Mapa da {{ info.titulo }}</h2>
   <p class="mapa-inicio">Início</p>
   <ol class="mapa">{% for e in etapas %}<li><span class="n">{{ e.numero|default:forloop.counter }}</span><b>{{ e.titulo }}</b></li>{% endfor %}</ol>

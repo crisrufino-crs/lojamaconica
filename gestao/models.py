@@ -50,6 +50,10 @@ class Loja(models.Model):
     roteiro_iniciacao = models.TextField("roteiro de Iniciação", blank=True, help_text="Vazio = roteiro padrão.")
     roteiro_elevacao = models.TextField("roteiro de Elevação", blank=True, help_text="Vazio = roteiro padrão.")
     roteiro_exaltacao = models.TextField("roteiro de Exaltação", blank=True, help_text="Vazio = roteiro padrão.")
+    modelo_indicacao = models.FileField("modelo GOB: Indicação de Candidato (págs. 1 e 2)", upload_to="modelos_gob/",
+                                        blank=True, editable=False)
+    modelo_sindicancia = models.FileField("modelo GOB: Sindicância (pág. 3)", upload_to="modelos_gob/",
+                                          blank=True, editable=False)
     uf = models.CharField("UF", max_length=2, choices=UFS, blank=True)
     fundacao = models.DateField("data de fundação", null=True, blank=True)
     cnpj = models.CharField("CNPJ", max_length=18, blank=True)
@@ -475,6 +479,27 @@ class Lancamento(DaLoja):
     @property
     def vencido(self):
         return self.status == "aberto" and self.vencimento < timezone.localdate()
+
+
+class Candidato(DaLoja):
+    """Candidato à Iniciação: dados da Proposta/Indicação do GOB, para gerar os formulários do SGS."""
+    SITUACOES = [("proposta", "Proposta recebida"), ("sindicancia", "Em sindicância"), ("aprovado", "Aprovado em escrutínio"),
+                 ("enviado", "Enviado ao SGS"), ("iniciado", "Iniciado"), ("arquivado", "Arquivado")]
+    nome = models.CharField("nome", max_length=150)
+    cpf = models.CharField("CPF", max_length=20, blank=True)
+    situacao = models.CharField("situação", max_length=12, choices=SITUACOES, default="proposta")
+    dados = models.JSONField("dados da proposta", default=dict, blank=True)
+    arquivo_nome = models.CharField("arquivo importado", max_length=150, blank=True)
+    criado_em = models.DateTimeField("importado em", auto_now_add=True)
+    atualizado_em = models.DateTimeField("atualizado em", auto_now=True)
+    criado_por = models.ForeignKey(Usuario, models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["-criado_em"]
+        verbose_name = "candidato"
+
+    def __str__(self):
+        return self.nome
 
 
 class PranchaCobranca(DaLoja):
